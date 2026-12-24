@@ -1,83 +1,95 @@
-# Fragua
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/portada-dark.svg">
+    <img alt="Fragua. Demuestra sola qué no puede fallar, y te enseña con qué falla lo demás." src="docs/img/portada-light.svg" width="100%">
+  </picture>
+</p>
 
-**Un lenguaje de programación tan rápido como Rust que demuestra solo qué partes de tu código no pueden
-fallar, y te enseña con qué valores fallan las demás.**
+<p align="center">
+  <a href="#empezar"><b>Empezar</b></a> &nbsp;·&nbsp;
+  <a href="docs/guia.md">Guía</a> &nbsp;·&nbsp;
+  <a href="ejemplos">Ejemplos</a> &nbsp;·&nbsp;
+  <a href="CAMBIOS.md">Novedades</a> &nbsp;·&nbsp;
+  <a href="README.en.md">English</a>
+</p>
 
-Compilado, sin recolector de basura, con la memoria controlada al compilar y sin anotaciones de
-vida. Mensajes de error en español e inglés. *Versión 0.3, experimental: un proyecto de SifG22.* [English](README.en.md)
+**Fragua es un lenguaje de programación compilado y tan rápido como Rust, que revisa tu código por ti.** De cada
+función te dice una de estas cosas: que nada puede pararla, con qué valores exactos se para, o que todavía
+no lo sabe. Tú no escribes ninguna demostración.
+
+> Versión 0.3, experimental: sirve para probarla y hacer programas pequeños, y el lenguaje aún puede cambiar.
+
+## Míralo en diez segundos
+
+Una función normal, sin ninguna pista. ¿Ves el fallo?
 
 ```
-fn main() {
-    var counts: Map<String, int> = Map.new()
-    for w in "el perro y el gato".words() { counts.entry(w, 0) += 1 }
-    for (w, n) in counts { print("{w:<8} {n}") }
+struct Cart { prices: List<int> }
+
+fn average(c: Cart) -> int {
+    var total = 0
+    for p in c.prices { total += p }
+    total / c.prices.len()
 }
 ```
 
+Fragua sí:
+
+```
+$ fragua prove --all carrito.fra
+  se para   average
+              con c = Cart { prices: [] }: división entre cero
+              en carrito.fra:6:11
+```
+
+Con el carrito vacío, divide entre cero. No has escrito una prueba ni se te ha ocurrido el caso: lo ha
+encontrado ella. (Salida resumida.)
+
 ## Empezar
 
-1. Baja el paquete de tu sistema de [Releases](../../releases), descomprímelo y pon la carpeta en el PATH.
-2. Instala `clang` 18 o posterior. En Windows, `winget install MartinStorsjo.LLVM-MinGW.UCRT`; en Ubuntu,
-   `sudo apt install clang lld`.
-3. `fragua new hola` y `fragua run hola`.
+**1. Descarga Fragua** para tu sistema desde [Releases](../../releases), descomprímela y añade la carpeta al PATH.
 
-Funciona en Windows y Linux, x64 y ARM64. La [guía](docs/guia.md) lo explica todo y en
-[ejemplos/](ejemplos) hay programas enteros. Qué hay de nuevo: [CAMBIOS.md](CAMBIOS.md).
+| Tu equipo | Archivo |
+|:--|:--|
+| Windows con Intel o AMD | `fragua-windows-x64.zip` |
+| Windows con Snapdragon (ARM64) | `fragua-windows-arm64.zip` |
+| Linux x64 | `fragua-linux-x64.tar.gz` |
+| Linux ARM64 | `fragua-linux-arm64.tar.gz` |
 
-## El objetivo
+Todavía no hay versión para Mac.
 
-**Que demostrar un programa cueste lo mismo que compilarlo.**
-
-[Rattle](https://github.com/anthropics/rattle) quiere que el software esté demostrado
-matemáticamente, hasta los bytes que ejecuta el procesador, y acepta el precio: casi todas las
-demostraciones las tiene que escribir alguien, persona o IA. Fragua va a por la otra mitad del problema: que **no las
-escriba nadie**. Coges un programa normal, sin anotar nada, y el compilador demuestra que nada puede
-pararlo (ni un desbordamiento, ni una posición que no existe, ni un `panic`) o te enseña con qué
-valor se rompe. En lo que tardas en guardar el archivo.
-
-Hoy no es así, y se puede medir cuánto falta. `fragua prove --all` mira todas las funciones de un
-programa. En los 17 de [ejemplos/](ejemplos) y [bench/](bench), sin una sola pista:
-
-| | Hoy | Meta |
-|---|---|---|
-| Funciones con respuesta | **27 de 41** | todas |
-| · nada puede pararlas | 19 | |
-| · se paran, y enseña con qué valores | 8 | |
-| Comprobaciones demostradas solas | **124 de 167 (74 %)** | todas, o un ejemplo que las rompa |
-
-De las 19, 7 son funciones sin parámetros que no miran nada de fuera: siempre hacen lo mismo, así
-que ejecutarlas enteras una vez ya es una demostración. Así se ve lo que contesta:
+**2. Instala `clang`** (versión 18 o posterior), que Fragua usa para crear los ejecutables:
 
 ```
-$ fragua prove --all ejemplos/calculadora.fra
-  nada la para    eval
-  se para         peek
-                    con self = Parser { text: "", pos: -1 }: posición -1 fuera de la lista, que tiene 0 elementos
-                    en ejemplos/calculadora.fra:27:54
+winget install MartinStorsjo.LLVM-MinGW.UCRT     # Windows
+sudo apt install clang lld                       # Ubuntu
 ```
 
-La prueba `objetivo` guarda esas cifras: pueden subir, nunca bajar. Y como un demostrador que miente
-es peor que ninguno, [`pruebas/azar`](pruebas/azar) lo persigue: rompe funciones al azar y, a cada
-una de la que el demostrador diga «nada la para», le lanza miles de valores a ver si se para.
+Después, abre una terminal nueva para que lo encuentre.
 
-El camino:
+**3. Crea tu primer programa y ejecútalo:**
 
-1. **Cerrar el hueco.** El demostrador ya conoce la biblioteca por dentro. Falta que descubra solo lo
-   que un `struct` cumple siempre (que `pos` nunca se sale del texto) y entre qué valores están los
-   elementos de una lista o de un mapa.
-2. **Demostraciones con recibo.** Que cada una deje una prueba escrita y la revise un verificador
-   pequeño e independiente. Así un fallo del demostrador no podría colar nada.
-3. **Demostrado, luego más rápido.** Con recibo, las comprobaciones demostradas sobran y se quitan.
-   Cuanto más se demuestre un programa, más correrá.
-4. **«Para todo elemento…».** Demostrar que `sort` ordena, no solo que no se para.
-5. **Fragua demostrada por Fragua.** Su biblioteca y el propio verificador, escritos en Fragua y
-   demostrados con ella.
+```
+fragua new hola
+fragua run hola
+```
 
-`--all` no cuenta quedarse sin memoria o sin pila, ni no terminar nunca.
+| Orden | Para qué |
+|:--|:--|
+| `fragua run programa.fra` | compilar y ejecutar |
+| `fragua build programa.fra` | crear el ejecutable |
+| `fragua test programa.fra` | pasar las pruebas |
+| `fragua prove programa.fra` | demostrar lo que prometen tus funciones |
+| `fragua prove --all programa.fra` | mirar todas las funciones: cuáles no puede parar nada y cuáles sí |
 
-## Lo especial: demuestra lo que prometes
+¿Ya programas? La [guía](docs/guia.md) enseña el lenguaje entero con ejemplos que puedes copiar.
 
-Escribes la versión clara y la versión rápida, y prometes que hacen lo mismo:
+## Qué puedes hacer con ella
+
+### Prometer algo y que quede demostrado
+
+Escribes la versión clara, luego la rápida, y prometes que dan lo mismo. `requires` es lo que la función pide y
+`ensures`, lo que promete:
 
 ```
 fn fib(n: int) -> int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
@@ -97,155 +109,18 @@ fn fast_fib(n: int) -> int
 }
 ```
 
-Y `fragua prove` busca la demostración, para **todos** los números, no para unos cuantos:
-
 ```
-$ fragua prove ejemplos/demostrar.fra
+$ fragua prove promesa.fra
   demostrado   fast_fib
                  se para con n = 92: el resultado no cabe en el tipo del número
-  demostrado   sum_squares
-                 s = (2·i³ - 3·i² + i) / 6
-  demostrado   search
-  demostrado   middle
-                 se para con a = 1, b = 9223372036854775807: el resultado no cabe en el tipo del número
-  demostrado   el cuadrado de una suma
-  sin cerrar   ordenar no pierde nada
-                 2000 casos probados sin ningún fallo
 ```
 
-(Salida resumida.) Qué ha pasado ahí:
+Lo ha demostrado para **todos** los números, no para unos cuantos. Y de paso avisa de que a partir de 92 las
+cuentas ya no caben en un entero: en ese caso el programa se detiene con un error, nunca da un número falso.
 
-- **Hace inducción sin que se lo pidas**: las dos versiones de Fibonacci son iguales siempre.
-- **Encuentra la fórmula de los bucles**: la de `sum_squares` la ha deducido el compilador.
-- **`search` es una búsqueda binaria** que nunca se sale de la lista y, si responde una
-  posición, ahí está lo buscado.
-- **`middle` es un fallo clásico**: `(a + b) / 2` está bien pensado, pero la suma puede no caber.
-  Da el ejemplo exacto.
-- **Si no sabe, lo dice** y prueba miles de valores. Si algo es falso, enseña el caso más
-  pequeño que lo rompe: `falla con l = [51, 122, 127]`.
+Si no consigue demostrar algo, lo dice y prueba miles de valores. Si es falso, enseña el caso más pequeño que lo rompe.
 
-Lo demostrado no se vuelve a comprobar al ejecutar: prometer que `fast_fib` da lo mismo que la
-versión lentísima no cuesta nada.
-
-La idea de llevar demostraciones a un lenguaje de sistemas viene de
-[Rattle](https://github.com/anthropics/rattle), que llega muchísimo más lejos: verifica hasta los
-bytes del ejecutable y puede demostrar cualquier teorema, pero las demostraciones hay que
-escribirlas. Fragua demuestra cosas mucho más sencillas, a cambio de hacerlo solo.
-
-## Velocidad
-
-Contra Rust y contra [Blood](https://github.com/anomalyco/blood), los tres en la misma máquina
-Linux. Milisegundos, mejor de 10 ejecuciones alternas, el 24-12-2026; en negrita, el mejor de cada
-fila cuando gana por más de un 5 %. Los programas hacen lo mismo y dan la misma salida.
-
-| Prueba | Fragua | Rust | Blood | | Fragua | Rust | Blood |
-|---|---|---|---|---|---|---|---|
-| | *ARM64* | | | | *x86-64* | | |
-| nbody (decimales) | **136** | 175 | 162 | | 147 | **128** | 170 |
-| fannkuch (enteros y listas) | 122 | 129 | 122 | | 147 | 167 | 148 |
-| trees (muchos objetos pequeños) | **59** | 177 | 77 | | **48** | 177 | 88 |
-| words (textos y mapa) | 122 | 159 | **110** | | 156 | 207 | **129** |
-| sort (5 millones de enteros, 3 veces) | 271 | 296 | **246** | | 366 | 359 | 342 |
-| matrix | 124 | 120 | 122 | | 87 | 85 | **76** |
-| fib (llamadas y sumas) | 360 | 350 | 562 | | 456 | 473 | 775 |
-| lines (escribir y leer un millón de líneas) | **85** | 204 | 137 | | 96 | 400 | 92 |
-| sums (struct, ordenar por clave, sumar) | 189 | 183 | 306 | | 218 | **189** | 336 |
-| mandel (con todos los hilos) | 945 | 959 | 946 | | 1222 | 1235 | 1225 |
-| **Media: veces lo que tarda Fragua** | 1 | 1,29 | 1,18 | | 1 | 1,33 | 1,14 |
-
-Cómo leerla sin engañarse:
-
-- **La media la inflan dos pruebas.** Sin `trees` ni `lines`, Fragua y Rust quedan casi empatados
-  (1,08 y 1,02), y Rust gana `sums` y `nbody` en x86-64. Blood gana `words` y `matrix`.
-- **`lines` gana a Rust por una decisión, no por magia**: `println!` vacía la salida en cada línea.
-  Con un `BufWriter` puesto a mano, Rust se acercaría mucho. `trees` mide sobre todo el repartidor
-  de memoria: Fragua trae el suyo y Rust usa el del sistema.
-- **Fragua y Blood comprueban cada suma; Rust, optimizado, no.** Si Rust también las comprueba,
-  `fib` le cuesta 562 y 944, y `sums`, 292 y 304.
-- **Las versiones de Blood las hemos escrito nosotros**, con su guía de rendimiento delante y
-  quedándonos con sus mejores opciones, pero alguien que lo domine quizá las mejore. Blood 0.0.22
-  avisa de que está en una fase muy temprana. Rust es 1.99.1.
-- **`sort` usa el doble de memoria** que `sort_unstable` de Rust mientras ordena.
-- Con Rattle no hay cifras: ver abajo.
-
-Se repite con `python bench/medir.py` o, en Linux, con el flujo «Medir» de Actions.
-
-## Al lado de Rattle y de Blood
-
-| | Fragua | Rattle | Blood |
-|---|---|---|---|
-| Qué demuestra | la memoria; lo que prometes y que nada se pare, si lo consigue | cualquier propiedad, hasta el ejecutable | la memoria, con huecos conocidos; las promesas se comprueban al ejecutar |
-| Quién escribe la demostración | nadie | tú o una IA; las de memoria suelen salir solas | – |
-| Si no puede | busca el valor más pequeño que lo rompe | hay que ayudarle | busca un valor que falle, si escribes la prueba |
-| En qué te fías | en el demostrador, el compilador y LLVM | en su lógica, el primer paso del compilador y un modelo de x86 y Linux | en el compilador y LLVM |
-| Dónde funciona | Windows y Linux, ARM64 y x86-64 | Linux x86-64 | macOS, Linux, Windows x86-64 (experimental) y WebAssembly |
-| Bibliotecas | textos, archivos, mapas, hilos, internet, JSON, ventanas (Windows) y las de C | la estándar, al estilo de la de Rust | muchísimas: interfaz, SQL, HTTP… |
-
-**Rattle llega muchísimo más lejos** en lo que demuestra: tiene un compilador y un descompresor zlib
-verificados. **No lo hemos medido**: solo funciona en Linux x86-64, no publica ejecutables y
-construirlo lleva de cuatro a seis horas en 12 núcleos con 32 GB, según su propia documentación. **Blood
-lleva muchísima ventaja** en bibliotecas y herramientas. Lo de Fragua es demostrar sin escribir
-demostraciones, en milisegundos y dentro del editor.
-
-## Varios hilos, sin cerrojos
-
-```
-let squares = par_range(1000000, |i| i * i)
-var l = squares.par_map(|x| x % 1000)
-l.par_sort()
-let (a, b) = both(|| left.sum(), || right.sum())
-```
-
-Si una función cambia algo que otro hilo puede tocar, no compila. Ordenar 5 millones de enteros
-pasa de unos 60 ms a unos 25.
-
-## Pruebas con cualquier valor
-
-```
-test "dar la vuelta dos veces no cambia nada"(l: List<int>) {
-    var a = l.clone()
-    a.reverse()
-    a.reverse()
-    assert(a == l)
-}
-```
-
-`fragua test` inventa miles de listas y, si alguna falla, la reduce a la más pequeña.
-
-## Usarlo
-
-```
-fragua run   ejemplos/hola.fra
-fragua test  ejemplos/calculadora.fra
-fragua prove ejemplos/demostrar.fra
-fragua prove --all ejemplos/demostrar.fra
-fragua build ejemplos/contar.fra -o contar.exe
-fragua help
-```
-
-Para construir el compilador hace falta Rust: `cargo build --release` lo deja en `target/release`.
-
-### En tu editor
-
-`fragua lsp` es un servidor de lenguaje, y en [editores/vscode](editores/vscode) está la extensión
-para VS Code, Brasa Code y Cursor:
-
-- los errores salen mientras escribes, sin guardar;
-- encima de cada promesa pone si está **demostrada**, y un botón busca un ejemplo que la rompa;
-- enseña los tipos que no has escrito, completa y salta a cada definición, también a la biblioteca.
-
-```
-python editores/vscode/empaquetar.py
-code   --install-extension editores/vscode/fragua.vsix      # VS Code
-bscode --install-extension editores/vscode/fragua.vsix      # Brasa Code
-```
-
-Si `fragua` no está en el PATH, di dónde está en el ajuste `fragua.ruta`. La extensión no ejecuta tu
-código hasta que se lo pides. Otros editores: la [guía](docs/guia.md#en-tu-editor) dice cómo.
-
-La guía completa está en [docs/guia.md](docs/guia.md) y hay programas en [ejemplos/](ejemplos).
-
-## Internet, sin que nadie te tumbe
+### Una web
 
 ```
 use net
@@ -261,18 +136,11 @@ fn main() -> Result<(), String> {
 }
 ```
 
-`fragua prove --all` demuestra que **nada de lo que envíe un desconocido puede parar este módulo**: 67 de
-67 funciones y 99 de 99 comprobaciones en 3 segundos, con una sola promesa escrita, de una línea. No
-cubre quedarse sin memoria ni lo que hace en C el sistema (abrir conexiones y el cifrado). Además, 26
-millones de peticiones estropeadas al azar no encontraron ningún fallo.
+La parte que entiende las peticiones está demostrada entera: **nada de lo que envíe un desconocido puede
+pararla**. Pedir una página es una línea: `Http.get("https://example.com")?.text()`. El lector de JSON (`use json`)
+también está demostrado entero.
 
-Lo mismo sale con la lista de la compra de [ejemplos/servidor.fra](ejemplos/servidor.fra), entera:
-`nada la para  main  (si C cumple: …)`. Y pedir es una línea: `Http.get("https://example.com")?.text()`.
-
-El lector de JSON (`use json`) también está demostrado entero, 32 de 32 funciones, y entiende lo mismo
-que el de Python en 1,5 millones de textos, buenos y estropeados.
-
-## Aplicaciones con ventana, y las librerías de C
+### Una ventana
 
 ```
 use window
@@ -287,61 +155,178 @@ fn main() {
 }
 ```
 
-Un bucle y variables normales: nada de funciones que se avisan unas a otras. La lista de tareas de
-[ejemplos/ventana.fra](ejemplos/ventana.fra) son 30 líneas y un `.exe` de 35 KB. De momento, solo en
-Windows.
+Un bucle y variables normales. La lista de tareas de [ejemplos/ventana.fra](ejemplos/ventana.fra) son 30 líneas y un
+`.exe` de 35 KB. De momento, solo en Windows.
 
-`extern "sqlite3" fn …` llama a cualquier librería de C, y `extern "suma.c" fn …` compila el archivo
-de al lado. Lo que declares que pide y promete se comprueba al ir y al volver, y las demostraciones
-dicen de quién se fían: `nada la para  main  (si C cumple: suma)`.
+### Y además
+
+- **Memoria segura sin esfuerzo.** Sin recolector de basura, y sin las anotaciones de vida (`'a`) de Rust.
+- **Varios hilos sin peligro.** `l.par_map(…)` reparte el trabajo. Si dos hilos pudieran pisarse, no compila.
+- **Pruebas que se inventan los datos.** `test "…"(l: List<int>)` recibe miles de listas y reduce el fallo a la más pequeña.
+- **Cualquier librería de C.** `extern "sqlite3" fn …` y a usarla.
+- **Errores que se entienden**, en español y en inglés. Si vienes de otro lenguaje, te dicen cómo se llama aquí lo que buscas.
+
+## En tu editor
+
+La extensión para **VS Code, Brasa Code y Cursor** marca los errores mientras escribes, completa, y encima de cada
+promesa pone si está **demostrada**. Descarga `fragua.vsix` de [Releases](../../releases) e instálala:
+
+```
+code   --install-extension fragua.vsix      # VS Code
+bscode --install-extension fragua.vsix      # Brasa Code
+```
+
+Si no encuentra Fragua, dile dónde está en el ajuste `fragua.ruta`. No ejecuta tu código hasta que se lo pides. Para
+otros editores, mira la [guía](docs/guia.md#en-tu-editor).
+
+## Hasta dónde llega hoy
+
+**La meta: que demostrar un programa cueste lo mismo que compilarlo.** Todavía no es así, y medimos cuánto falta. En los
+17 programas de [ejemplos/](ejemplos) y [bench/](bench), sin darle una sola pista:
+
+| | Hoy |
+|:--|:--|
+| Funciones de las que da una respuesta | **27 de 41** |
+| · nada puede pararlas | 19 |
+| · se paran, y enseña con qué valores | 8 |
+| Comprobaciones demostradas | **124 de 167** (74 %) |
+
+En las otras 14 dice que no lo sabe. Una prueba automática vigila estas cifras: pueden subir, nunca bajar.
+
+<details>
+<summary><b>El camino que queda</b></summary>
+
+1. **Cerrar el hueco.** Que descubra solo lo que un `struct` cumple siempre y entre qué valores están los elementos de
+   una lista o de un mapa.
+2. **Demostraciones con recibo.** Que cada una deje una prueba escrita y la revise un verificador pequeño e independiente.
+3. **Demostrado, luego más rápido.** Con recibo, las comprobaciones demostradas sobran y se quitan.
+4. **«Para todo elemento…».** Demostrar que `sort` ordena, no solo que no se para.
+5. **Fragua demostrada por Fragua.** Su biblioteca y el propio verificador.
+
+También faltan los *traits*, los paquetes, los servidores `https`, las ventanas fuera de Windows y dar una función de
+Fragua a C.
+
+</details>
+
+## Velocidad
+
+Tan rápido como Rust. Media de diez pruebas en Linux, cuánto tarda cada uno si Fragua tarda 1:
+
+| | Fragua | Rust | Blood |
+|:--|:--|:--|:--|
+| ARM64 | **1** | 1,29 | 1,18 |
+| x86-64 | **1** | 1,33 | 1,14 |
+
+**Dos de las pruebas inflan esa media.** Sin ellas, Fragua y Rust quedan casi empatados (1,08 y 1,02), y en algunas gana
+Rust o gana Blood.
+
+<details>
+<summary><b>Las diez pruebas, y cómo leerlas sin engañarse</b></summary>
+
+Milisegundos, mejor de 10 ejecuciones alternas en la misma máquina, el 24-12-2026. En negrita, el mejor de cada fila cuando
+gana por más de un 5 %. Los programas hacen lo mismo y dan la misma salida.
+
+| Prueba | Fragua | Rust | Blood | | Fragua | Rust | Blood |
+|---|---|---|---|---|---|---|---|
+| | *ARM64* | | | | *x86-64* | | |
+| nbody (decimales) | **136** | 175 | 162 | | 147 | **128** | 170 |
+| fannkuch (enteros y listas) | 122 | 129 | 122 | | 147 | 167 | 148 |
+| trees (muchos objetos pequeños) | **59** | 177 | 77 | | **48** | 177 | 88 |
+| words (textos y mapa) | 122 | 159 | **110** | | 156 | 207 | **129** |
+| sort (5 millones de enteros, 3 veces) | 271 | 296 | **246** | | 366 | 359 | 342 |
+| matrix | 124 | 120 | 122 | | 87 | 85 | **76** |
+| fib (llamadas y sumas) | 360 | 350 | 562 | | 456 | 473 | 775 |
+| lines (escribir y leer un millón de líneas) | **85** | 204 | 137 | | 96 | 400 | 92 |
+| sums (struct, ordenar por clave, sumar) | 189 | 183 | 306 | | 218 | **189** | 336 |
+| mandel (con todos los hilos) | 945 | 959 | 946 | | 1222 | 1235 | 1225 |
+
+- **`lines` y `trees` son las que inflan la media.** En `lines`, `println!` de Rust vacía la salida en cada línea: con un
+  `BufWriter` puesto a mano se acercaría mucho. `trees` mide sobre todo el repartidor de memoria: Fragua trae el suyo y
+  Rust usa el del sistema.
+- **Fragua y Blood comprueban cada suma; Rust, optimizado, no.** Si Rust también las comprueba, `fib` le cuesta 562 y 944,
+  y `sums`, 292 y 304.
+- **Las versiones de [Blood](https://github.com/anomalyco/blood) las hemos escrito nosotros**, con su guía de rendimiento
+  delante. Alguien que lo domine quizá las mejore. Es la 0.0.22, que avisa de que está en una fase muy temprana. Rust es 1.99.1.
+- **`sort` usa el doble de memoria** que `sort_unstable` de Rust mientras ordena.
+
+Se repite con `python bench/medir.py`.
+
+</details>
+
+<details>
+<summary><b>Al lado de Rattle y de Blood</b></summary>
+
+La idea de llevar demostraciones a un lenguaje de sistemas viene de [Rattle](https://github.com/anthropics/rattle), que
+**llega muchísimo más lejos** en lo que demuestra. A cambio, casi todas las demostraciones las tiene que escribir alguien,
+persona o IA. Fragua demuestra cosas mucho más sencillas, pero sola.
+
+| | Fragua | Rattle | Blood |
+|---|---|---|---|
+| Qué demuestra | la memoria; lo que prometes y que nada se pare, si lo consigue | cualquier propiedad, hasta el ejecutable | la memoria, con huecos conocidos; las promesas se comprueban al ejecutar |
+| Quién escribe la demostración | nadie | tú o una IA; las de memoria suelen salir solas | – |
+| Si no puede | busca el valor más pequeño que lo rompe | hay que ayudarle | busca un valor que falle, si escribes la prueba |
+| En qué te fías | en el demostrador, el compilador y LLVM | en su lógica, el primer paso del compilador y un modelo de x86 y Linux | en el compilador y LLVM |
+| Dónde funciona | Windows y Linux, ARM64 y x86-64 | Linux x86-64 | macOS, Linux, Windows x86-64 (experimental) y WebAssembly |
+| Bibliotecas | textos, archivos, mapas, hilos, internet, JSON, ventanas (Windows) y las de C | la estándar, al estilo de la de Rust | muchísimas: interfaz, SQL, HTTP… |
+
+La velocidad de Rattle no la hemos medido: no publica ejecutables y construirlo lleva de cuatro a seis horas en 12 núcleos
+con 32 GB, según su documentación.
+
+</details>
 
 ## Qué garantiza y qué no
 
-- Rechaza al compilar los usos de memoria liberada, las dobles liberaciones, los cambios mientras
-  algo mira y las carreras entre hilos. `pruebas/mal` guarda los programas que se rechazan.
-- Los desbordamientos y las posiciones de las listas se comprueban siempre, también optimizado.
-- «Demostrado» quiere decir *si la función termina* y *si el compilador no tiene fallos*: el
-  demostrador está muy probado, pero no está demostrado él mismo. Un fallo suyo nunca puede
-  romper la memoria, porque esas comprobaciones no se quitan.
-- La biblioteca estándar usa punteros por dentro y el compilador se fía de ella. De las funciones de
-  C te fías tú: si la declaración no es la de verdad, pueden romper la memoria.
-- La batería de pruebas pasa entera en Windows ARM64, en Windows x86-64 (emulado) y en Linux x86-64 y
-  ARM64.
+**Sí:**
 
-## Lo que falta
+- No compila lo que usaría memoria ya liberada, la liberaría dos veces, cambiaría algo mientras otro lo mira o dejaría a
+  dos hilos pisarse.
+- Los números que no caben y las posiciones que no existen se comprueban siempre, también en el programa optimizado.
 
-Exigir por escrito qué sabe hacer un tipo genérico (*traits*), paquetes, servidores `https`, ventanas fuera de
-Windows, dar una función de Fragua a C y demostrar propiedades de todos los elementos de una lista.
+**No:**
 
-## Pruebas
+- «Demostrado» supone que el compilador no tiene fallos: está muy probado, pero no demostrado. Un error del demostrador no
+  puede romper la memoria, porque esas comprobaciones se quedan en el programa.
+- Tampoco asegura que un programa termine, ni cubre quedarse sin memoria.
+- De las funciones de C te fías tú: si las declaras mal, pueden romper la memoria.
 
-`cargo test` ejecuta los programas correctos (también vigilando cada bloque de memoria), los que
-se deben rechazar, los ejemplos, la guía, los comandos, el servidor para editores y dos baterías para el demostrador: 29
-promesas ciertas, que debe demostrar, y 47 falsas que parecen ciertas, que no puede dar por buenas.
-`pruebas/trampas` son programas que esconden el fallo donde no se ve (en un `drop`, un `==`, un mapa)
-y `python pruebas/azar/azar.py` busca trampas nuevas rompiendo funciones al azar.
+<details>
+<summary><b>Cómo se pone a prueba</b></summary>
 
-`python pruebas/azar/memoria.py` busca agujeros en el control de memoria: inventa funciones que miran,
-mueven y vacían textos y listas, y ejecuta las que Fragua acepta en un modo en el que tocar memoria
-liberada corta el programa. En la versión 0.3, de 4.293 aceptadas no se rompió ninguna. Quitando a propósito una regla del
-compilador, encuentra el fallo en menos de un minuto.
+`cargo test` pasa en Windows y Linux, x64 y ARM64. Incluye programas correctos (también vigilando cada bloque de memoria),
+programas que se deben rechazar, 29 promesas ciertas que debe demostrar y 47 falsas que parecen ciertas y no puede dar por buenas.
 
-## Cómo está hecho
+Además hay dos cazadores que inventan programas sin parar:
 
-Unas 14.000 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y el soporte en
-C (`rt/rt.c`).
+- `python pruebas/azar/azar.py` busca **mentiras**: rompe funciones al azar y, de las que el demostrador da por buenas, prueba
+  miles de valores a ver si se paran.
+- `python pruebas/azar/memoria.py` busca **agujeros de memoria**: ejecuta las funciones que Fragua acepta en un modo en el que
+  tocar memoria liberada corta el programa. En la 0.3, de 4.293 no se rompió ninguna.
+
+Que no encuentren nada no quiere decir que no lo haya: por eso nos sirve tanto que intentes romperla.
+
+</details>
+
+<details>
+<summary><b>Cómo está hecha, y cómo construirla</b></summary>
+
+Unas 14.000 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y el soporte en C (`rt/`). Con Rust
+instalado, `cargo build --release` deja el compilador en `target/release`.
 
 `lexer.rs` → `parser.rs` → `check.rs` (tipos) → `own.rs` (memoria) → `cg.rs` (LLVM IR) → clang
 
 - `prove.rs` recorre cada función con letras en vez de números y busca qué se conserva en los bucles.
 - `logic.rs` decide si algo se sigue de lo anterior: polinomios y símplex con fracciones exactas.
 - `probe.rs` inventa valores y reduce los fallos. No ejecuta así nada que escriba en el disco.
-- `lsp.rs` atiende a los editores: comprueba en cada cambio y demuestra cuando paras de escribir.
+- `lsp.rs` atiende a los editores.
+
+</details>
 
 ## Licencia y contacto
 
-Fragua se puede usar, copiar y cambiar con la licencia [MIT](LICENSE-MIT) o la [Apache 2.0](LICENSE-APACHE), la
-que prefieras. Lo que compiles con ella es tuyo. De dónde viene cada idea: [LICENCIAS.md](LICENCIAS.md).
+[MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE), la que prefieras. Lo que compiles con Fragua es tuyo. De dónde viene
+cada idea está en [LICENCIAS.md](LICENCIAS.md).
 
-¿Un fallo, una duda? Escribe a [support@sifg.net](mailto:support@sifg.net). Lo más útil de recibir: un
-programa que Fragua acepte y rompa la memoria, o una función que diga haber demostrado y sea falsa.
+¿Un fallo o una duda? **[support@sifg.net](mailto:support@sifg.net)**. Lo que más nos ayuda: un programa que Fragua acepte y
+rompa la memoria, o una función que diga haber demostrado y sea falsa.
+
+<p align="center"><sub>Un proyecto de <a href="https://www.sifg.net">SifG22</a></sub></p>

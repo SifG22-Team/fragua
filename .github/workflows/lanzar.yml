@@ -60,8 +60,8 @@ jobs:
           d=fragua-${{ matrix.name }}
           mkdir -p "$d/docs"
           cp target/${{ matrix.target }}/release/fragua${{ runner.os == 'Windows' && '.exe' || '' }} "$d/"
-          cp README.md CAMBIOS.md LICEN* "$d/"
-          cp docs/guia.md "$d/docs/"
+          cp README.md README.en.md CAMBIOS.md LICEN* "$d/"
+          cp -r docs/guia.md docs/img "$d/docs/"
           cp -r ejemplos "$d/"
           (cd "$d" && ./fragua run ejemplos/hola.fra && ./fragua prove ejemplos/demostrar.fra && ./fragua --version)
           rm -f "$d"/ejemplos/*.exe

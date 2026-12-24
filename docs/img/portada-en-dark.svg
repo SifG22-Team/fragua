@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="t d">
+<title id="t">Fragua</title>
+<desc id="d">Programming language. Warm light passing through sheets of glass.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#100C14"/><stop offset="1" stop-color="#08070B"/></linearGradient>
+<filter id="b" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="46"/></filter>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/><stop offset=".18" stop-color="#FFFFFF" stop-opacity="0.05"/><stop offset=".8" stop-color="#FFFFFF" stop-opacity="0.02"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.2"/></linearGradient>
+<linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".95"/><stop offset=".5" stop-color="#FFFFFF" stop-opacity=".25"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".7"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#100C14"/><stop offset=".45" stop-color="#100C14" stop-opacity=".0"/></linearGradient>
+<clipPath id="r"><rect width="1200" height="380" rx="22"/></clipPath>
+<clipPath id="c0"><polygon points="782,-20 856,-20 732,400 658,400"/></clipPath>
+<clipPath id="c1"><polygon points="858,-20 950,-20 826,400 734,400"/></clipPath>
+<clipPath id="c2"><polygon points="950,-20 1062,-20 938,400 826,400"/></clipPath>
+<clipPath id="c3"><polygon points="1060,-20 1156,-20 1032,400 936,400"/></clipPath>
+<clipPath id="c4"><polygon points="1154,-20 1272,-20 1148,400 1030,400"/></clipPath>
+</defs>
+<g clip-path="url(#r)">
+<rect width="1200" height="380" fill="url(#bg)"/>
+<g filter="url(#b)"><ellipse cx="905" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.68"/><ellipse cx="1060" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.40"/><ellipse cx="760" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.56"/><ellipse cx="1130" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.36"/><ellipse cx="840" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.28"/></g>
+<g clip-path="url(#c0)"><g filter="url(#b)"><ellipse cx="835" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.89"/><ellipse cx="990" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.53"/><ellipse cx="690" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.73"/><ellipse cx="1060" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.47"/><ellipse cx="770" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.37"/></g></g>
+<polygon points="782,-20 856,-20 732,400 658,400" fill="url(#g)" opacity="0.55"/>
+<line x1="782" y1="-20" x2="658" y2="400" stroke="url(#e)" stroke-width="1.6" opacity="0.55"/>
+<line x1="856" y1="-20" x2="732" y2="400" stroke="url(#e)" stroke-width=".8" opacity="0.33"/>
+<g clip-path="url(#c1)"><g filter="url(#b)"><ellipse cx="869" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.89"/><ellipse cx="1024" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.53"/><ellipse cx="724" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.73"/><ellipse cx="1094" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.47"/><ellipse cx="804" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.37"/></g></g>
+<polygon points="858,-20 950,-20 826,400 734,400" fill="url(#g)" opacity="0.7"/>
+<line x1="858" y1="-20" x2="734" y2="400" stroke="url(#e)" stroke-width="1.6" opacity="0.7"/>
+<line x1="950" y1="-20" x2="826" y2="400" stroke="url(#e)" stroke-width=".8" opacity="0.42"/>
+<g clip-path="url(#c2)"><g filter="url(#b)"><ellipse cx="903" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.89"/><ellipse cx="1058" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.53"/><ellipse cx="758" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.73"/><ellipse cx="1128" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.47"/><ellipse cx="838" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.37"/></g></g>
+<polygon points="950,-20 1062,-20 938,400 826,400" fill="url(#g)" opacity="0.85"/>
+<line x1="950" y1="-20" x2="826" y2="400" stroke="url(#e)" stroke-width="1.6" opacity="0.85"/>
+<line x1="1062" y1="-20" x2="938" y2="400" stroke="url(#e)" stroke-width=".8" opacity="0.51"/>
+<g clip-path="url(#c3)"><g filter="url(#b)"><ellipse cx="937" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.89"/><ellipse cx="1092" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.53"/><ellipse cx="792" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.73"/><ellipse cx="1162" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.47"/><ellipse cx="872" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.37"/></g></g>
+<polygon points="1060,-20 1156,-20 1032,400 936,400" fill="url(#g)" opacity="0.9"/>
+<line x1="1060" y1="-20" x2="936" y2="400" stroke="url(#e)" stroke-width="1.6" opacity="0.9"/>
+<line x1="1156" y1="-20" x2="1032" y2="400" stroke="url(#e)" stroke-width=".8" opacity="0.54"/>
+<g clip-path="url(#c4)"><g filter="url(#b)"><ellipse cx="971" cy="250" rx="250" ry="120" fill="#FF6A2F" opacity="0.89"/><ellipse cx="1126" cy="150" rx="200" ry="130" fill="#FF3D77" opacity="0.53"/><ellipse cx="826" cy="330" rx="240" ry="80" fill="#FFB547" opacity="0.73"/><ellipse cx="1196" cy="330" rx="200" ry="110" fill="#7A5CFF" opacity="0.47"/><ellipse cx="906" cy="90" rx="170" ry="70" fill="#FFC98A" opacity="0.37"/></g></g>
+<polygon points="1154,-20 1272,-20 1148,400 1030,400" fill="url(#g)" opacity="1"/>
+<line x1="1154" y1="-20" x2="1030" y2="400" stroke="url(#e)" stroke-width="1.6" opacity="1"/>
+<line x1="1272" y1="-20" x2="1148" y2="400" stroke="url(#e)" stroke-width=".8" opacity="0.60"/>
+<linearGradient id="ray" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFB547" stop-opacity="0"/><stop offset=".7" stop-color="#FFB547" stop-opacity=".9"/><stop offset="1" stop-color="#FFF3DC"/></linearGradient>
+<polygon points="70,322.4 742,301.2 742,302.8 70,323" fill="url(#ray)"/>
+<text x="68" y="168" font-family="'Segoe UI Variable Display','Segoe UI',Inter,-apple-system,'Helvetica Neue',Arial,sans-serif" font-size="104" font-weight="650" letter-spacing="-4" fill="#FFFFFF">Fragua</text>
+<text x="74" y="222" font-family="'Segoe UI Variable Display','Segoe UI',Inter,-apple-system,'Helvetica Neue',Arial,sans-serif" font-size="25" fill="#CFC6CC">It proves on its own what cannot fail.</text>
+<text x="74" y="256" font-family="'Segoe UI Variable Display','Segoe UI',Inter,-apple-system,'Helvetica Neue',Arial,sans-serif" font-size="25" fill="#CFC6CC">And shows you what breaks the rest.</text>
+</g>
+</svg>
