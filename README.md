@@ -376,7 +376,7 @@ La batería (`cargo test`) pasa entera en Windows y Linux, en x64 y ARM64, antes
 
 Además, dos programas inventan código sin parar para intentar desmentir a Fragua. `azar.py` altera funciones y busca alguna que
 se detenga después de haberla dado por demostrada. `memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que
-tocar memoria liberada corta el programa. En la versión final de la 0.3, de 123 demostradas no se detuvo ninguna, y de 4.293
+tocar memoria liberada corta el programa. En la versión final de la 0.3, de 159 demostradas no se detuvo ninguna, y de 7.550
 ejecutadas ninguna rompió la memoria.
 
 Eso da confianza, pero no es una demostración. Por eso es tan útil que otras personas intenten romperla.

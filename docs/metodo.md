@@ -167,5 +167,5 @@ los ejecuta por turnos y toma el mejor tiempo de cada uno. La media es geométri
   corta el programa. Para saber que de verdad detecta fallos, se probó también con copias del compilador estropeadas a propósito.
 
 Antes de la 0.3 se corrigieron errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En la versión final no
-encontraron ninguno: de 123 funciones dadas por demostradas no se paró ninguna, y de 4.293 ejecutadas ninguna
+encontraron ninguno: de 159 funciones dadas por demostradas no se paró ninguna, y de 7.550 ejecutadas ninguna
 rompió la memoria. Eso es un indicio, no una demostración.
