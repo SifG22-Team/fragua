@@ -27,6 +27,8 @@ La primera versión pública. Fragua sigue siendo experimental: el lenguaje pued
 - **Las listas de referencias, como las que dan `keys()` y `values()` de un mapa, rompían la memoria.**
 - `var t = m.entry(…)` guardaba una copia y los cambios se perdían sin avisar: ahora no compila.
 - Buscar un texto en otro vacío (`"".contains("ab")`) podía leer memoria ajena con `clang` 18.
+- Comparar u ordenar textos vacíos hacía en C una operación que C no define. No daba resultados falsos,
+  pero con `--debug-memory` cortaba el programa en Linux.
 - Se rechazaba cambiar una lista y recorrerla después dentro de otro bucle, que es correcto.
 - Se rechazaba guardar `s.words().to_list().filter(…)` sin una variable en medio, que es correcto.
 - Un número que no cabe en su tipo dentro de un `match` se aceptaba y coincidía con otro.

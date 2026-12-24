@@ -28,6 +28,16 @@
 #include <ucontext.h>
 #include <unistd.h>
 #endif
+#ifdef FRAGUA_DEBUG
+// Un texto vacío puede no tener dirección, y C no deja pasársela a estas funciones ni para cero
+// letras. Los sistemas no lo vigilan igual: así se ve en todos.
+static inline void *some(const void *p) { if (!p) __builtin_trap(); return (void *)p; }
+#define memcpy(a, b, n) memcpy(some(a), some(b), n)
+#define memmove(a, b, n) memmove(some(a), some(b), n)
+#define memcmp(a, b, n) memcmp(some(a), some(b), n)
+#define memchr(a, c, n) memchr(some(a), c, n)
+#define memset(a, c, n) memset(some(a), c, n)
+#endif
 
 typedef int64_t i64;
 // Igual que `struct String` en std/core.fra.
@@ -572,7 +582,7 @@ static i64 letters(const uint8_t *p, i64 n) {
 }
 // 0: a la izquierda, 1: a la derecha, 2: con ceros.
 void rt_pad(Str *s, i64 start, i64 width, int mode) {
-    i64 n = width - letters(s->ptr + start, s->len - start);
+    i64 n = width - (s->len > start ? letters(s->ptr + start, s->len - start) : 0);
     if (n <= 0) return;
     for (i64 i = 0; i < n; i++) put(s, " ", 1);
     if (mode == 0) return;
@@ -581,7 +591,8 @@ void rt_pad(Str *s, i64 start, i64 width, int mode) {
     memset(s->ptr + start, mode == 2 ? '0' : ' ', n);
 }
 i64 rt_cmp(const uint8_t *a, i64 n, const uint8_t *b, i64 m) {
-    int r = memcmp(a, b, n < m ? n : m);
+    // Si uno está vacío no se mira ninguno: puede no tener dirección.
+    int r = n && m ? memcmp(a, b, n < m ? n : m) : 0;
     return r ? r : (n > m) - (n < m);
 }
 static inline uint64_t mum(uint64_t a, uint64_t b) {
@@ -719,7 +730,7 @@ static FILE *open_(const uint8_t *p, i64 n, const char *m) {
 static char *cstr(const uint8_t *p, i64 n) {
     char *b = malloc(n + 1);
     if (!b) oom();
-    memcpy(b, p, n);
+    if (n) memcpy(b, p, n);
     b[n] = 0;
     return b;
 }

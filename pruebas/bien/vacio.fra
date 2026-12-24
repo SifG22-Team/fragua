@@ -1,0 +1,48 @@
+// Los textos y las listas vacíos no tienen ni dirección: nada puede contar con ella.
+test "textos vacíos" {
+    let (a, b) = (String.new(), String.new())
+    let v = a[..]
+    assert(a == b && !(a < b) && !(v > b[..]) && v < "x" && "x" > v)
+    assert("{v:>3}|{v:<3}|{v:3}" == "   |   |   ")
+    assert(v.trim() == "" && v.cut(0, 0) == "" && v.repeat(3) == "")
+    assert(v.find("") == Some(0) && v.find("x") == None && !v.contains("x"))
+    assert(v.to_upper() == "" && v.replace("a", "b") == "")
+    assert(v.words().to_list().len() == 0 && v.chars().to_list().len() == 0)
+    assert(v.to_int() == None && v.to_f64() == None)
+    var c = a.clone()
+    c.push_str(v)
+    c.push_str(b)
+    c.clear()
+    assert(c == v)
+}
+
+test "ordenar textos vacíos" {
+    var l = [String.new(), "b".to_string(), String.new(), "a".to_string()]
+    l.sort()
+    assert(l[0] == "" && l[1] == "" && l[2] == "a")
+    assert(l.join("-") == "--a-b")
+    var v: List<str> = [l[3], "", l[0], l[1]]
+    v.sort()
+    assert(v[0] == "" && v[3] == "b")
+    var p: List<String> = [String.new(), String.new()]
+    p.par_sort()
+    assert(p.len() == 2)
+    var m: Map<String, int> = Map.new()
+    m.insert(String.new(), 1)
+    assert(m.get("") == Some(1))
+}
+
+test "listas vacías" {
+    var n: List<int> = []
+    let e: List<int> = []
+    n.sort()
+    n.reverse()
+    n.extend(e)
+    n.retain(|x| x > 0)
+    assert(n == e && n.to_list().len() == 0 && n.par_map(|x| x + 1).len() == 0)
+}
+
+test "un archivo sin nombre" {
+    let v = String.new()
+    assert(read_file(v).is_err() && !exists(v))
+}

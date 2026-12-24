@@ -52,6 +52,7 @@ static int grow(void **p, i64 *cap, i64 want) {
     return 1;
 }
 static int more(Got *g, const void *p, i64 n) {
+    if (n <= 0) return 1;
     if (n > g->max - g->bodyn) { g->big = 1; return 0; }
     if (!grow((void **)&g->body, &g->bodyc, g->bodyn + n)) { g->big = 1; return 0; }
     memcpy(g->body + g->bodyn, p, (size_t)n);
@@ -82,7 +83,7 @@ static char *piece(const uint8_t **p, i64 *n, int stop) {
     char *r = need(malloc((size_t)k + 1));
     if (k > 0) memcpy(r, *p, (size_t)k);
     r[k] = 0;
-    *p += e ? k + 1 : k;
+    if (*n > 0) *p += e ? k + 1 : k;
     *n -= e ? k + 1 : k;
     return r;
 }
@@ -221,6 +222,7 @@ static size_t on_body(char *p, size_t a, size_t b, void *g) { return more(g, p, 
 static size_t on_head(char *p, size_t a, size_t b, void *v) {
     Got *g = v;
     i64 n = (i64)(a * b);
+    if (n <= 0) return 0;
     // Puede haber varias («100 Continue»): vale la última.
     if (n > 5 && !memcmp(p, "HTTP/", 5)) g->headn = 0;
     if (g->headn + n > 1 << 20 || !grow((void **)&g->head, &g->headc, g->headn + n)) return 0;
