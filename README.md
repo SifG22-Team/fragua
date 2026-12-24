@@ -318,9 +318,8 @@ Se repite con `python bench/medir.py`.
 
 Demostrar programas no es idea nuestra, y otros llegan mucho más lejos que Fragua en lo que demuestran:
 
-- **[Rattle](https://github.com/anthropics/rattle)**, de Anthropic, es de donde sale la idea de llevar las demostraciones a un
-  lenguaje de sistemas como este. Puede demostrar cualquier propiedad, hasta el ejecutable. A cambio, casi todas las
-  demostraciones las tiene que escribir alguien, sea persona o IA.
+- **[Rattle](https://github.com/anthropics/rattle)**, de Anthropic, puede demostrar cualquier propiedad de un programa, hasta el
+  ejecutable. A cambio, casi todas las demostraciones las tiene que escribir alguien, sea persona o IA.
 - **[SPARK](https://docs.adacore.com/spark2014-docs/html/ug/en/source/silver_level.html)**, basado en Ada, demuestra desde hace
   años que un programa no tiene errores al ejecutarse, y se usa en software crítico. En los bucles puede hacer falta que la
   persona escriba el invariante.

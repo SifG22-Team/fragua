@@ -105,8 +105,8 @@ reasons unrelated to the language. Without them Rust takes 1.08 and 1.02, nearly
 
 ## Related work
 
-Others go much further in what they prove. [Rattle](https://github.com/anthropics/rattle), by Anthropic, inspired this project: it
-can prove any property, and in exchange someone, a person or an AI, writes most proofs.
+Others go much further in what they prove. [Rattle](https://github.com/anthropics/rattle), by Anthropic, can
+prove any property, and in exchange someone, a person or an AI, writes most proofs.
 [SPARK](https://docs.adacore.com/spark2014-docs/html/ug/en/source/silver_level.html) has long proven the absence of run-time errors
 in critical software; its loops may need invariants written by hand. Fragua proves simpler properties and asks for nothing.
 
