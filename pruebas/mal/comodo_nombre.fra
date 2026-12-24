@@ -1,0 +1,2 @@
+// error: ¿querías decir «to_f64»?
+fn main() { print("1.5".parse()) }

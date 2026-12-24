@@ -1,0 +1,371 @@
+// Texto. `str` es una vista de texto UTF-8; `String` es texto propio que puede crecer.
+
+struct String { ptr: ptr<u8>, len: int, cap: int }
+impl String {
+    fn new() -> String { String { ptr: __null<u8>(), len: 0, cap: 0 } }
+    fn with_capacity(n: int) -> String {
+        if n <= 0 { return String.new() }
+        String { ptr: __alloc<u8>(n), len: 0, cap: n }
+    }
+    // El texto que C ha escrito en una lista: hasta el primer 0.
+    fn from_c(b: [u8]) -> String {
+        var n = 0
+        while n < b.len() && b[n] != 0 { n += 1 }
+        var s = String.new()
+        rt_c_copy(__ptr(b), n, mut s)
+        s
+    }
+    // Unos bytes como texto. Lo que no sea UTF-8 se cambia por «�».
+    fn from_bytes(b: [u8]) -> String {
+        var s = String.new()
+        rt_c_copy(__ptr(b), b.len(), mut s)
+        s
+    }
+    // Lo mismo con el UTF-16 de Windows.
+    fn from_wide(w: [u16]) -> String {
+        var s = String.new()
+        var i = 0
+        while i < w.len() && w[i] != 0 {
+            var c = w[i] as u32
+            i += 1
+            if c >= 0xD800 && c < 0xE000 {
+                let low = if i < w.len() { w[i] as u32 } else { 0 }
+                if c < 0xDC00 && low >= 0xDC00 && low < 0xE000 {
+                    c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00)
+                    i += 1
+                } else { c = 0xFFFD }
+            }
+            s.push(c as% char)
+        }
+        s
+    }
+    fn len(self) -> int { self.len }
+    fn is_empty(self) -> bool { self.len == 0 }
+    fn grow(mut self, need: int) {
+        if need <= self.cap { return }
+        var c = self.cap * 2
+        if c < need { c = need }
+        if c < 16 { c = 16 }
+        self.ptr = __realloc(self.ptr, self.cap, c)
+        self.cap = c
+    }
+    fn push_str(mut self, s: str) {
+        let n = __len(s)
+        if self.cap -% self.len < n { self.grow(self.len + n) }
+        __move(__add(self.ptr, self.len), __ptr(s), n)
+        self.len = self.len +% n
+    }
+    fn push_byte_raw(mut self, b: u8) {
+        if self.len == self.cap { self.grow(self.len +% 1) }
+        __init(self.ptr[self.len], b)
+        self.len = self.len +% 1
+    }
+    fn push(mut self, c: char) {
+        if (c as u32) < 128 { self.push_byte_raw(c as% u8) } else { rt_show_char(mut self, c) }
+    }
+    fn clear(mut self) { self.len = 0 }
+    // Acorta el texto a sus primeros n bytes.
+    fn truncate(mut self, n: int) {
+        if n >= 0 && n < self.len {
+            let keep = __str(self.ptr, self.len)[..n].len()
+            self.len = keep
+        }
+    }
+    fn pop(mut self) -> Option<char> {
+        if self.len == 0 { return None }
+        var i = self.len - 1
+        while i > 0 && (self.ptr[i] & 0xC0) == 0x80 { i -= 1 }
+        let c = __decode(self.ptr, i)
+        self.len = i
+        Some(c)
+    }
+    fn drop(mut self) { if self.cap > 0 { __free(self.ptr, self.cap) } }
+    fn clone(self) -> String { __str(self.ptr, self.len).to_string() }
+    fn eq(self, other: String) -> bool { __str(self.ptr, self.len) == __str(other.ptr, other.len) }
+    fn cmp(self, other: String) -> int { __cmp(__str(self.ptr, self.len), __str(other.ptr, other.len)) }
+    fn hash(self, seed: u64) -> u64 { __hash(__str(self.ptr, self.len), seed) }
+}
+
+extern fn rt_show_char(mut out: String, c: char)
+extern fn rt_find(p: ptr<u8>, n: int, q: ptr<u8>, m: int) -> int
+extern fn rt_parse_f64(p: ptr<u8>, n: int, ok: ptr<int>) -> f64
+extern fn rt_utf8_ok(p: ptr<u8>, n: int) -> int
+extern fn rt_c_text(p: ptr<u8>, mut out: String) -> int
+extern fn rt_c_copy(p: ptr<u8>, n: int, mut out: String)
+
+// Lo que devuelve C: nada, o un texto que se copia.
+fn __c_maybe(p: ptr<u8>) -> Option<String> {
+    var s = String.new()
+    if rt_c_text(p, mut s) == 0 { None } else { Some(s) }
+}
+fn __c_text(p: ptr<u8>) -> String {
+    match __c_maybe(p) {
+        Some(s) => s,
+        None => panic(if rt_spanish() == 1 { "C no ha devuelto ningún texto: declara la función con Option<String>" } else { "C returned no text: declare the function with Option<String>" }),
+    }
+}
+
+fn __decode(p: ptr<u8>, i: int) -> char {
+    let a = p[i] as u32
+    if a < 128 { return a as% char }
+    let b = (p[i +% 1] & 63) as u32
+    if a < 0xE0 { return ((a & 31) << 6 | b) as% char }
+    let c = (p[i +% 2] & 63) as u32
+    if a < 0xF0 { return ((a & 15) << 12 | b << 6 | c) as% char }
+    let d = (p[i +% 3] & 63) as u32
+    ((a & 7) << 18 | b << 12 | c << 6 | d) as% char
+}
+fn __space(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
+
+impl str {
+    fn len(self) -> int { __len(self) }
+    fn is_empty(self) -> bool { __len(self) == 0 }
+    fn bytes(self) -> [u8] { __slice(__ptr(self), __len(self)) }
+    fn to_string(self) -> String {
+        var s = String.with_capacity(self.len())
+        s.push_str(self)
+        s
+    }
+    fn chars(self) -> Chars { Chars { text: self, i: 0 } }
+    // En UTF-16 y acabado en 0, como lo quieren las funciones «W» de Windows.
+    fn to_wide(self) -> List<u16> {
+        var l: List<u16> = List.with_capacity(self.len() +% 1)
+        for c in self.chars() {
+            let n = c as u32
+            if n < 0x10000 { l.push(n as% u16) } else {
+                l.push((0xD7C0 +% (n >> 10)) as% u16)
+                l.push((0xDC00 +% (n & 0x3FF)) as% u16)
+            }
+        }
+        l.push(0)
+        l
+    }
+    // El trozo de `from` a `to`, sin pararse nunca: lo que se salga se recorta, y si cae en mitad
+    // de una letra empieza en ella.
+    fn cut(self, from: int, to: int) -> str {
+        let hi = self.letter(to)
+        let lo = self.letter(from)
+        if lo < hi { __str(__add(__ptr(self), lo), hi -% lo) } else { "" }
+    }
+    // Dónde empieza la letra en la que cae ese byte.
+    fn letter(self, i: int) -> int {
+        if i <= 0 { return 0 }
+        if i >= self.len() { return self.len() }
+        var k = i
+        while k > 0 && self[k] & 0xC0 == 0x80 { k -= 1 }
+        k
+    }
+    fn find(self, what: str) -> Option<int> {
+        let i = rt_find(__ptr(self), self.len(), __ptr(what), what.len())
+        if i < 0 { None } else { Some(i) }
+    }
+    fn contains(self, what: str) -> bool { self.find(what).is_some() }
+    fn starts_with(self, s: str) -> bool {
+        self.len() >= s.len() && __str(__ptr(self), s.len()) == s
+    }
+    fn ends_with(self, s: str) -> bool {
+        self.len() >= s.len() && __str(__add(__ptr(self), self.len() - s.len()), s.len()) == s
+    }
+    fn strip_prefix(self, s: str) -> Option<str> {
+        if self.starts_with(s) { Some(self[s.len()..]) } else { None }
+    }
+    fn strip_suffix(self, s: str) -> Option<str> {
+        if self.ends_with(s) { Some(self[..self.len() - s.len()]) } else { None }
+    }
+    fn trim_start(self) -> str {
+        var i = 0
+        while i < self.len() && __space(self[i]) { i += 1 }
+        self[i..]
+    }
+    fn trim_end(self) -> str {
+        var n = self.len()
+        while n > 0 && __space(self[n - 1]) { n -= 1 }
+        self[..n]
+    }
+    fn trim(self) -> str { self.trim_start().trim_end() }
+    fn split(self, sep: str) -> Split {
+        if sep.is_empty() { panic("split: \"\"") }
+        Split { rest: self, sep: sep, left: self.len() + 1 }
+    }
+    // Parte en dos por la primera aparición.
+    fn split_once(self, sep: str) -> Option<(str, str)> {
+        match self.find(sep) {
+            Some(i) => Some((self[..i], self[i + sep.len()..])),
+            None => None,
+        }
+    }
+    fn lines(self) -> Lines { Lines { rest: self } }
+    fn words(self) -> Words { Words { rest: self } }
+    fn to_upper(self) -> String {
+        var s = String.with_capacity(self.len())
+        for c in self.chars() { s.push(c.to_upper()) }
+        s
+    }
+    fn to_lower(self) -> String {
+        var s = String.with_capacity(self.len())
+        for c in self.chars() { s.push(c.to_lower()) }
+        s
+    }
+    fn replace(self, from: str, to: str) -> String {
+        var s = String.with_capacity(self.len())
+        if from.is_empty() { s.push_str(self); return s }
+        var rest = self
+        while let Some(i) = rest.find(from) {
+            s.push_str(rest[..i])
+            s.push_str(to)
+            rest = rest[i + from.len()..]
+        }
+        s.push_str(rest)
+        s
+    }
+    fn repeat(self, n: int) -> String {
+        var s = String.with_capacity(self.len() * max(n, 0))
+        for _ in 0..n { s.push_str(self) }
+        s
+    }
+    fn to_int(self) -> Option<int> {
+        let n = self.len()
+        if n == 0 { return None }
+        let neg = self[0] == '-'
+        var i = if neg || self[0] == '+' { 1 } else { 0 }
+        if i == n { return None }
+        // Se acumula en negativo porque el rango llega a uno más.
+        var v = 0
+        while i < n {
+            let d = self[i] -% '0'
+            if d > 9 { return None }
+            let d = d as int
+            if v < (-9223372036854775807 - 1 + d) / 10 { return None }
+            v = v * 10 - d
+            i += 1
+        }
+        if neg { return Some(v) }
+        if v == -9223372036854775807 - 1 { return None }
+        Some(-v)
+    }
+    fn to_f64(self) -> Option<f64> {
+        let ok = __alloc<int>(1)
+        let v = rt_parse_f64(__ptr(self), self.len(), ok)
+        let good = ok[0] != 0
+        __free(ok, 1)
+        if good { Some(v) } else { None }
+    }
+}
+
+struct Chars { text: str, i: int }
+impl Chars {
+    // Todo lo que queda, en una lista.
+    fn to_list(move self) -> List<char> {
+        var l: List<char> = []
+        for x in self { l.push(x) }
+        l
+    }
+    fn next(mut self) -> Option<char> {
+        if self.i >= self.text.len() { return None }
+        let p = __ptr(self.text)
+        let b = p[self.i]
+        let c = __decode(p, self.i)
+        self.i = self.i +% (if b < 128 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 })
+        Some(c)
+    }
+}
+// `left` es lo que mide `rest` más uno, o cero si ya se ha dado el último trozo.
+struct Split { rest: str, sep: str, left: int }
+impl Split {
+    // Todo lo que queda, en una lista.
+    fn to_list(move self) -> List<str> {
+        var l: List<str> = []
+        for x in self { l.push(x) }
+        l
+    }
+    fn next(mut self) -> Option<str> {
+        if self.left == 0 { return None }
+        match self.rest.find(self.sep) {
+            Some(i) => {
+                let part = self.rest[..i]
+                self.rest = self.rest[i + self.sep.len()..]
+                self.left = self.rest.len() + 1
+                Some(part)
+            }
+            None => {
+                self.left = 0
+                Some(self.rest)
+            }
+        }
+    }
+}
+struct Lines { rest: str }
+impl Lines {
+    // Todo lo que queda, en una lista.
+    fn to_list(move self) -> List<str> {
+        var l: List<str> = []
+        for x in self { l.push(x) }
+        l
+    }
+    fn next(mut self) -> Option<str> {
+        if self.rest.is_empty() { return None }
+        let line = match self.rest.find("\n") {
+            Some(i) => {
+                let l = self.rest[..i]
+                self.rest = self.rest[i + 1..]
+                l
+            }
+            None => {
+                let l = self.rest
+                self.rest = ""
+                l
+            }
+        }
+        if line.ends_with("\r") { Some(line[..line.len() - 1]) } else { Some(line) }
+    }
+}
+struct Words { rest: str }
+impl Words {
+    // Todo lo que queda, en una lista.
+    fn to_list(move self) -> List<str> {
+        var l: List<str> = []
+        for x in self { l.push(x) }
+        l
+    }
+    fn next(mut self) -> Option<str> {
+        let p = __ptr(self.rest)
+        let n = self.rest.len()
+        var i = 0
+        while i < n && __space(p[i]) { i = i +% 1 }
+        if i == n { return None }
+        let start = i
+        while i < n && !__space(p[i]) { i = i +% 1 }
+        self.rest = __str(__add(__ptr(self.rest), i), n -% i)
+        Some(__str(__add(p, start), i -% start))
+    }
+}
+
+impl char {
+    fn is_digit(self) -> bool { self >= '0' && self <= '9' }
+    fn is_space(self) -> bool { self == ' ' || (self >= '\t' && self <= '\r') }
+    fn is_letter(self) -> bool {
+        let c = self as u32 | 32
+        (c >= 97 && c <= 122) || (self as u32 >= 0xC0 && self as u32 <= 0x24F && self != '×' && self != '÷')
+    }
+    fn is_alnum(self) -> bool { self.is_digit() || self.is_letter() }
+    // Mayúsculas y minúsculas del alfabeto latino, griego y cirílico básicos.
+    fn to_upper(self) -> char {
+        let c = self as u32
+        if (c >= 97 && c <= 122) || (c >= 0xE0 && c <= 0xFE && c != 0xF7) { return (c - 32) as char }
+        if (c >= 0x3B1 && c <= 0x3C9 && c != 0x3C2) || (c >= 0x430 && c <= 0x44F) { return (c - 32) as char }
+        if c >= 0x450 && c <= 0x45F { return (c - 80) as char }
+        self
+    }
+    fn to_lower(self) -> char {
+        let c = self as u32
+        if (c >= 65 && c <= 90) || (c >= 0xC0 && c <= 0xDE && c != 0xD7) { return (c + 32) as char }
+        if (c >= 0x391 && c <= 0x3A9) || (c >= 0x410 && c <= 0x42F) { return (c + 32) as char }
+        if c >= 0x400 && c <= 0x40F { return (c + 80) as char }
+        self
+    }
+}
+impl u8 {
+    fn is_digit(self) -> bool { self >= 48 && self <= 57 }
+    fn is_space(self) -> bool { __space(self) }
+    fn is_letter(self) -> bool { (self | 32) >= 97 && (self | 32) <= 122 }
+}

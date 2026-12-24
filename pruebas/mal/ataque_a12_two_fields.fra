@@ -1,0 +1,6 @@
+// error: «n» se pasa para cambiarlo y a la vez se usa en otro argumento
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn f(mut a: N, b: String) { a.name.clear(); print(b) }
+fn main() { var n = N { name: "a", v: 1 }; f(mut n, n.name) }

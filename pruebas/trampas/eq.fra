@@ -1,0 +1,5 @@
+// trampa: f main
+struct A { n: int }
+impl A { fn eq(self, o: A) -> bool { 10 / self.n == 10 / o.n } }
+fn f(n: int) -> bool { let a = A { n: n }; let b = A { n: 1 }; a == b }
+fn main() { print(f(0)) }

@@ -1,0 +1,20 @@
+type hola ñ😀
+key 2
+key 0
+click 50 25
+click 95 25
+type nadie lo recibe
+click 50 120
+type !
+key 2
+key 4
+type 2
+key 4
+key 2
+click 20 160
+hold 50 25
+move 50 25
+size 400 250
+key 1
+key 6
+key 11

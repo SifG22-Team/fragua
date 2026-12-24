@@ -1,0 +1,8 @@
+// error: no se puede tocar «l» aquí: «v» (línea 3) lo está mirando y se usa más abajo
+fn main() { var l = ["a".to_string()].to_list()
+ var v: str = ""
+ var i = 0
+ while i < 3 { print(v)
+ l.push("b".to_string())
+ for t in l { v = t }
+ i += 1 } }

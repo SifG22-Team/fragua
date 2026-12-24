@@ -1,0 +1,2 @@
+// error: no se puede tocar «s» aquí: «v» (línea 2) lo está mirando y se usa más abajo
+fn main() { var s = "abc".to_string(); let v = s[1..]; s = "z"; print(v) }

@@ -1,0 +1,23 @@
+// Se maneja con `todo.txt`, sin abrir ninguna ventana (ver la prueba `ventana`).
+use window
+
+fn main() {
+    var w = Window.open("Prueba", 300, 200)
+    var (n, frames, sent) = (0, 0, 0)
+    var (a, b) = (String.new(), "ya".to_string())
+    var on = false
+    while w.next() {
+        frames += 1
+        if w.button(10, 10, 80, 30, "Más") { n += 1 }
+        if w.input(10, 50, 200, 40, mut a) { sent += 1 }
+        _ = w.input(10, 100, 200, 40, mut b)
+        w.check(10, 150, "Sí", mut on)
+        w.circle(260, 30, 20, 0xFF0000)
+        w.rect(240, 60, 40, 40, 0x8000FF00)
+        w.line(240, 120, 280, 160, 3, w.ink)
+        let (x, y) = w.mouse()
+        let keys = [w.pressed(Escape), w.pressed(Left), w.pressed(End)]
+        print("{frames}: n={n} a={a} b={b} on={on} envíos={sent} ratón={x},{y} {w.held()} {w.width()}x{w.height()} {keys}")
+    }
+    print("ancho", w.text_width(16, "") == 0, w.text_width(16, "mm") > w.text_width(16, "m"))
+}

@@ -1,0 +1,7 @@
+// error: todos cambiarían «total»
+fn main() {
+    var total = 0
+    let l = [1, 2, 3]
+    l.par_map(|x| { total += x; x })
+    print(total)
+}

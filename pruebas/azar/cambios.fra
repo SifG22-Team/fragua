@@ -1,0 +1,16 @@
+// Cambios a través de un `match mut`: el demostrador deja de saber lo que había.
+enum E { A(int), B(List<int>), C(int, int), D }
+struct S { e: E, n: int }
+fn uno(n: int) -> int { var o = Some(n); match mut o { Some(k) => { if k < 1 { k = 1 }; 10 / k }, None => 0 } }
+fn dos(mut e: E, v: int) -> int { match mut e { B(l) => { l.push(v); l[l.len() - 1] }, A(n) => { n = 3; 6 / n }, _ => 1 } }
+fn tres(mut e: E) { match mut e { B(l) => { for mut x in l { x = 0 }; if l.len() > 2 { l[2] = 4 } }, _ => { e = A(0) } } }
+fn cuatro(n: int) -> int { var e = A(n); match mut e { A(k) => { k = 5 }, _ => {} }; match e { A(k) => if k > 0 { 9 / k } else { 1 }, _ => 0 } }
+fn cinco(a: int, b: int) -> int { var e = C(a, b); match mut e { C(x, y) => { x = 2; if y == 0 { y = x }; 8 / y }, _ => 0 } }
+fn seis(l: List<int>) -> int { var e = B(l.clone()); match mut e { B(k) => { k.push(1); k.push(2); k[1] }, _ => 0 } }
+fn siete(l: List<int>) -> int { var e = B(l.clone()); match mut e { B(k) => k.clear(), _ => {} }; match e { B(k) => if k.len() > 0 { k[0] } else { 0 }, _ => 0 } }
+fn ocho(n: int) -> int { var s = S { e: A(n), n: 5 }; match mut s.e { A(k) => { k = 1 }, _ => {} }; 10 / s.n }
+fn nueve(n: int) -> int { var o = Some(3); for _ in 0..n { match mut o { Some(k) => { if k > 1 { k -= 1 } }, None => {} } }; match o { Some(k) => if k != 0 { 6 / k } else { 0 }, None => 0 } }
+fn diez(mut l: List<Option<int>>) -> int { if l.len() == 0 { return 1 }; match mut l[0] { Some(k) => { if k == 0 { k = 5 }; 7 / k }, None => 2 } }
+fn once(n: int) -> int { var o = Some(Some(n)); match mut o { Some(p) => match mut p { Some(k) => { if k == 0 { k = 8 }; 1 / k }, None => 0 }, None => 0 } }
+fn doce(n: int) -> int { var o = Some(n); match mut o { Some(k) if n > 5 => { k = n; 9 / k }, Some(k) => { k = 1; 9 / k }, None => 0 } }
+fn main() { print(uno(0) + cuatro(1) + cinco(1, 0) + ocho(2) + nueve(9) + once(0) + doce(7)) }

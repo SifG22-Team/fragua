@@ -1,0 +1,6 @@
+// error: una vista («d») de «s» se usa después de que «s» desaparezca
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+struct Deep { h: List<H> }
+fn main() { var d = Deep { h: [] }; for i in 0..2 { let s = "{i}"; d.h.push(H { s }) }; for h in d.h { print(h.s) } }

@@ -1,0 +1,674 @@
+// Tipos básicos de Fragua. Este archivo es parte de la biblioteca estándar:
+// solo aquí se pueden usar ptr<T> y las operaciones que empiezan por «__».
+
+enum Option<T> { Some(T), None }
+enum Result<T, E> { Ok(T), Err(E) }
+
+impl<T> Option<T> {
+    fn is_some(self) -> bool { match self { Some(_) => true, None => false } }
+    fn is_none(self) -> bool { match self { Some(_) => false, None => true } }
+    // El valor, o `other` si no hay.
+    fn or(move self, move other: T) -> T { match move self { Some(v) => v, None => other } }
+    fn unwrap(move self) -> T { match move self { Some(v) => v, None => panic("unwrap: None") } }
+    fn expect(move self, msg: str) -> T { match move self { Some(v) => v, None => panic("{msg}") } }
+    fn ok_or<E>(move self, move e: E) -> Result<T, E> { match move self { Some(v) => Ok(v), None => Err(e) } }
+    fn map<U>(move self, f: fn(move T) -> U) -> Option<U> { match move self { Some(v) => Some(f(v)), None => None } }
+    // Saca el valor y deja None en su sitio.
+    fn take(mut self) -> Option<T> {
+        let v = __take(self)
+        __init(self, None)
+        v
+    }
+}
+
+// Para lo que se copia: el compilador las pone solo donde se pide el valor y hay una mirada.
+fn __copied<T>(move o: Option<&T>) -> Option<T> { match move o { Some(v) => Some(v.clone()), None => None } }
+fn __owned_err<T>(move r: Result<T, str>) -> Result<T, String> { match move r { Ok(v) => Ok(v), Err(e) => Err(e.to_string()) } }
+fn __copied_ok<T, E>(move r: Result<&T, E>) -> Result<T, E> { match move r { Ok(v) => Ok(v.clone()), Err(e) => Err(e) } }
+
+impl<T, E> Result<T, E> {
+    fn is_ok(self) -> bool { match self { Ok(_) => true, Err(_) => false } }
+    fn is_err(self) -> bool { match self { Ok(_) => false, Err(_) => true } }
+    fn or(move self, move other: T) -> T { match move self { Ok(v) => v, Err(_) => other } }
+    fn ok(move self) -> Option<T> { match move self { Ok(v) => Some(v), Err(_) => None } }
+    fn unwrap(move self) -> T { match move self { Ok(v) => v, Err(e) => panic("unwrap: {e}") } }
+    fn map<U>(move self, f: fn(move T) -> U) -> Result<U, E> { match move self { Ok(v) => Ok(f(v)), Err(e) => Err(e) } }
+    fn map_err<F>(move self, f: fn(move E) -> F) -> Result<T, F> { match move self { Ok(v) => Ok(v), Err(e) => Err(f(e)) } }
+}
+
+// No cabe: `fragua prove` lo cuenta como quedarse sin memoria.
+fn __full(msg: str) { panic("{msg}") }
+
+// ---- Box: un valor en memoria propia ----
+struct Box<T> { ptr: ptr<T> }
+impl<T> Box<T> {
+    fn new(move v: T) -> Box<T> {
+        let p = __alloc<T>(1)
+        __init(p[0], v)
+        Box { ptr: p }
+    }
+    fn into(move self) -> T {
+        let v = __take(self.ptr[0])
+        __free(self.ptr, 1)
+        __forget(self)
+        v
+    }
+    fn drop(mut self) {
+        __drop(self.ptr[0])
+        __free(self.ptr, 1)
+    }
+    fn clone(self) -> Box<T> { Box.new(self.ptr[0].clone()) }
+    fn eq(self, other: Box<T>) -> bool { self.ptr[0] == other.ptr[0] }
+    fn cmp(self, other: Box<T>) -> int { __cmp(self.ptr[0], other.ptr[0]) }
+    fn hash(self, seed: u64) -> u64 { __hash(self.ptr[0], seed) }
+    fn show(self, mut out: String) { __show(out, self.ptr[0]) }
+}
+
+// Cambia el valor de un sitio y devuelve el que había.
+fn replace<T>(mut place: T, move v: T) -> T {
+    let old = __take(place)
+    __init(place, v)
+    old
+}
+fn swap<T>(mut a: T, mut b: T) {
+    let t = __take(a)
+    __init(a, __take(b))
+    __init(b, t)
+}
+fn min<T>(a: T, b: T) -> T { if b < a { b } else { a } }
+fn max<T>(a: T, b: T) -> T { if a < b { b } else { a } }
+
+// ---- List ----
+struct List<T> { ptr: ptr<T>, len: int, cap: int }
+impl<T> List<T> {
+    fn new() -> List<T> { List { ptr: __null<T>(), len: 0, cap: 0 } }
+    fn with_capacity(n: int) -> List<T> {
+        if n <= 0 { return List.new() }
+        List { ptr: __alloc<T>(n), len: 0, cap: n }
+    }
+    fn grow(mut self, need: int) {
+        if need <= self.cap { return }
+        var c = self.cap * 2
+        if c < need { c = need }
+        if c < 4 { c = 4 }
+        if c > 1152921504606846976 / (__size<T>() + 1) { __full("List: too big") }
+        self.ptr = __realloc(self.ptr, self.cap, c)
+        self.cap = c
+    }
+    fn reserve(mut self, extra: int) { self.grow(self.len + extra) }
+    fn len(self) -> int { self.len }
+    fn is_empty(self) -> bool { self.len == 0 }
+    fn push(mut self, move v: T) {
+        if self.len == self.cap { self.grow(self.len +% 1) }
+        __init(self.ptr[self.len], v)
+        self.len = self.len +% 1
+    }
+    fn pop(mut self) -> Option<T> {
+        if self.len == 0 { return None }
+        self.len = self.len -% 1
+        Some(__take(self.ptr[self.len]))
+    }
+    fn insert(mut self, i: int, move v: T) {
+        if i < 0 || i > self.len { panic("insert: {i} / {self.len}") }
+        self.grow(self.len + 1)
+        __move(__add(self.ptr, i + 1), __add(self.ptr, i), self.len - i)
+        __init(self.ptr[i], v)
+        self.len += 1
+    }
+    fn remove(mut self, i: int) -> T {
+        if i < 0 || i >= self.len { panic("remove: {i} / {self.len}") }
+        let v = __take(self.ptr[i])
+        __move(__add(self.ptr, i), __add(self.ptr, i + 1), self.len - i - 1)
+        self.len -= 1
+        v
+    }
+    // Quita el elemento y pone el último en su lugar: no desplaza nada.
+    fn swap_remove(mut self, i: int) -> T {
+        if i < 0 || i >= self.len { panic("swap_remove: {i} / {self.len}") }
+        let v = __take(self.ptr[i])
+        self.len -= 1
+        if i != self.len { __move(__add(self.ptr, i), __add(self.ptr, self.len), 1) }
+        v
+    }
+    fn truncate(mut self, n: int) {
+        let old = self.len
+        if n < 0 || n >= old { return }
+        self.len = n
+        if __needs_drop<T>() {
+            for i in n..old { __drop(self.ptr[i]) }
+        }
+    }
+    fn clear(mut self) { self.truncate(0) }
+    fn extend(mut self, other: [T]) {
+        self.grow(self.len + other.len())
+        for x in other { self.push(x.clone()) }
+    }
+    fn resize(mut self, n: int, v: T) {
+        self.truncate(n)
+        self.grow(n)
+        while self.len < n { self.push(v.clone()) }
+    }
+    fn retain(mut self, f: fn(T) -> bool) {
+        let n = self.len
+        var k = 0
+        self.len = 0
+        for i in 0..n {
+            if f(self.ptr[i]) {
+                if k != i { __move(__add(self.ptr, k), __add(self.ptr, i), 1) }
+                k += 1
+            } else {
+                __drop(self.ptr[i])
+            }
+        }
+        self.len = k
+    }
+    fn drop(mut self) {
+        if __needs_drop<T>() {
+            for i in 0..self.len { __drop(self.ptr[i]) }
+        }
+        if self.cap > 0 { __free(self.ptr, self.cap) }
+    }
+    fn clone(self) -> List<T> { self.to_list() }
+    fn eq(self, other: List<T>) -> bool {
+        let a: [T] = self
+        a.eq(other)
+    }
+    fn cmp(self, other: List<T>) -> int {
+        let a: [T] = self
+        a.cmp(other)
+    }
+    fn hash(self, seed: u64) -> u64 {
+        var h = seed ^ self.len as% u64
+        for i in 0..self.len { h = __hash(self.ptr[i], h) }
+        h
+    }
+    fn show(self, mut out: String) {
+        let a: [T] = self
+        a.show(mut out)
+    }
+}
+
+fn __filled<T>(move v: T, n: int) -> List<T> {
+    var l: List<T> = List.with_capacity(n)
+    if n > 0 {
+        for i in 1..n { __init(l.ptr[l.len], v.clone()); l.len = l.len +% 1 }
+        l.push(v)
+    }
+    l
+}
+
+// ---- trozos de lista [T]; una List<T> también tiene todos estos métodos ----
+impl<T> [T] {
+    fn len(self) -> int { __len(self) }
+    fn is_empty(self) -> bool { __len(self) == 0 }
+    fn first(self) -> Option<&T> { self.get(0) }
+    fn last(self) -> Option<&T> { self.get(self.len() - 1) }
+    fn get(self, i: int) -> Option<&T> {
+        if i < 0 || i >= self.len() { return None }
+        let p = __ptr(self)
+        Some(&p[i])
+    }
+    fn to_list(self) -> List<T> {
+        var l: List<T> = List.with_capacity(self.len())
+        let p = __ptr(self)
+        let n = self.len()
+        for i in 0..n { __init(l.ptr[i], p[i].clone()) }
+        l.len = n
+        l
+    }
+    fn swap(mut self, i: int, j: int) {
+        let n = self.len()
+        if i < 0 || i >= n || j < 0 || j >= n { panic("swap: {i}, {j} / {n}") }
+        __swap(__ptr(self), i, j)
+    }
+    fn reverse(mut self) {
+        let n = self.len()
+        for i in 0..n / 2 { __swap(__ptr(self), i, n - 1 - i) }
+    }
+    fn fill(mut self, v: T) { for mut x in self { x = v.clone() } }
+    fn contains<Q>(self, v: Q) -> bool {
+        for x in self { if x == v { return true } }
+        false
+    }
+    fn index_of<Q>(self, v: Q) -> Option<int> {
+        for i in 0..self.len() { if self[i] == v { return Some(i) } }
+        None
+    }
+    fn map<U>(self, f: fn(T) -> U) -> List<U> {
+        var l: List<U> = List.with_capacity(self.len())
+        for x in self { l.push(f(x)) }
+        l
+    }
+    fn filter(self, f: fn(T) -> bool) -> List<T> {
+        var l: List<T> = []
+        for x in self { if f(x) { l.push(x.clone()) } }
+        l
+    }
+    fn fold<A>(self, move start: A, f: fn(move A, T) -> A) -> A {
+        var a = start
+        for x in self { a = f(a, x) }
+        a
+    }
+    fn each(self, f: fn(T)) { for x in self { f(x) } }
+    fn any(self, f: fn(T) -> bool) -> bool {
+        for x in self { if f(x) { return true } }
+        false
+    }
+    fn all(self, f: fn(T) -> bool) -> bool {
+        for x in self { if !f(x) { return false } }
+        true
+    }
+    fn find(self, f: fn(T) -> bool) -> Option<&T> {
+        for i in 0..self.len() { if f(self[i]) { return Some(&self[i]) } }
+        None
+    }
+    fn count(self, f: fn(T) -> bool) -> int {
+        var n = 0
+        for x in self { if f(x) { n += 1 } }
+        n
+    }
+    fn sum(self) -> T {
+        let n = self.len()
+        if __radix<T>() == 2 && n < 2147483648 {
+            // `low` da la vuelta sin avisar y `high` suma solo las mitades altas. Entre las dos
+            // se recupera el total exacto, y el procesador puede sumar varios a la vez.
+            let p = __ptr(self)
+            var low = 0
+            var high = 0
+            for i in 0..n {
+                let v = __wide(p[i])
+                low = low +% v
+                high = high +% (v >> 32)
+            }
+            let rest = low -% high *% 4294967296
+            return ((high +% (rest >> 32)) * 4294967296 + (rest & 4294967295)) as T
+        }
+        var s = 0 as T
+        for x in self { s += x }
+        s
+    }
+    fn min(self) -> Option<&T> {
+        if self.is_empty() { return None }
+        var b = 0
+        for i in 1..self.len() { if self[i] < self[b] { b = i } }
+        Some(&self[b])
+    }
+    fn max(self) -> Option<&T> {
+        if self.is_empty() { return None }
+        var b = 0
+        for i in 1..self.len() { if self[b] < self[i] { b = i } }
+        Some(&self[b])
+    }
+    fn join(self, sep: str) -> String {
+        var s = String.new()
+        for i in 0..self.len() {
+            if i > 0 { s.push_str(sep) }
+            s.push_str("{self[i]}")
+        }
+        s
+    }
+    // Posición de `v` en una lista ordenada, o dónde habría que ponerlo.
+    fn binary_search(self, v: T) -> Result<int, int> {
+        var lo = 0
+        var hi = self.len()
+        while lo < hi {
+            let m = lo + (hi - lo) / 2
+            if self[m] < v { lo = m + 1 } else { hi = m }
+        }
+        if lo < self.len() && self[lo] == v { Ok(lo) } else { Err(lo) }
+    }
+    fn sort(mut self) { __sort_plain(__ptr(self), self.len()) }
+    // `less(a, b)` dice si `a` va antes que `b`.
+    fn sort_by(mut self, less: fn(T, T) -> bool) { __sort(__ptr(self), self.len(), less) }
+    // Ordena según lo que devuelva `key`, que se calcula una vez por elemento. Los que
+    // empatan conservan su orden. Con números es lo más rápido.
+    fn sort_by_key<K>(mut self, key: fn(T) -> K) {
+        let n = self.len()
+        let p = __ptr(self)
+        if n < 2 { return }
+        if __radix<K>() == 0 {
+            var keys: List<(K, int)> = List.with_capacity(n)
+            for i in 0..n { keys.push((key(p[i]), i)) }
+            __sort(keys.ptr, n, |a, b| { let c = __cmp(a.0, b.0); c < 0 || (c == 0 && a.1 < b.1) })
+            __permute(p, n, |i| keys.ptr[i].1)
+            return
+        }
+        var lo = __key(key(p[0]))
+        var hi = lo
+        for i in 1..n {
+            let k = __key(key(p[i]))
+            lo = min(lo, k)
+            hi = max(hi, k)
+        }
+        if lo == hi { return }
+        var bits = 0
+        while bits < 63 && (n >> bits) > 0 { bits = bits +% 1 }
+        let shift = bits as% u64
+        if (hi -% lo) >> ((64 -% shift) & 63) == 0 {
+            // Clave y posición caben juntas en un número.
+            var keys: List<u64> = List.with_capacity(n)
+            for i in 0..n { keys.push(((__key(key(p[i])) -% lo) << shift) | i as% u64) }
+            __radix_sort(keys.ptr, n, |k| k >> shift, |a, b| a < b)
+            let mask = ((1 as u64) << shift) -% 1
+            __permute(p, n, |i| (keys.ptr[i] & mask) as% int)
+        } else {
+            var keys: List<(u64, int)> = List.with_capacity(n)
+            for i in 0..n { keys.push((__key(key(p[i])), i)) }
+            __radix_sort(keys.ptr, n, |k| k.0, |a, b| a.0 < b.0 || (a.0 == b.0 && a.1 < b.1))
+            __permute(p, n, |i| keys.ptr[i].1)
+        }
+    }
+    fn eq(self, other: [T]) -> bool {
+        if self.len() != other.len() { return false }
+        let a = __ptr(self)
+        let b = __ptr(other)
+        for i in 0..self.len() { if a[i] != b[i] { return false } }
+        true
+    }
+    fn cmp(self, other: [T]) -> int {
+        let n = min(self.len(), other.len())
+        for i in 0..n {
+            let c = __cmp(self[i], other[i])
+            if c != 0 { return c }
+        }
+        __cmp(self.len(), other.len())
+    }
+    fn show(self, mut out: String) {
+        out.push_str("[")
+        for i in 0..self.len() {
+            if i > 0 { out.push_str(", ") }
+            __show(out, self[i])
+        }
+        out.push_str("]")
+    }
+}
+
+fn __swap<T>(p: ptr<T>, i: int, j: int) {
+    let t = __take(p[i])
+    __move(__add(p, i), __add(p, j), 1)
+    __init(p[j], t)
+}
+
+// Coloca en cada posición `i` el elemento que estaba en `from(i)`.
+fn __permute<T>(p: ptr<T>, n: int, from: fn(int) -> int) {
+    let tmp = __alloc<T>(n)
+    for i in 0..n { __move(__add(tmp, i), __add(p, from(i)), 1) }
+    __move(p, tmp, n)
+    __free(tmp, n)
+}
+// Ordena por los bits de una clave, casi sin comparar: reparte por los 8 bits más altos que
+// cambian y sigue dentro de cada grupo, que pronto cabe en la caché. Usa otra lista igual de
+// grande como apoyo.
+// `less` ordena los grupos pequeños y tiene que coincidir con `key`; si además distingue los
+// empates, el orden de los iguales se conserva.
+fn __radix_sort<T>(p: ptr<T>, n: int, key: fn(T) -> u64, less: fn(T, T) -> bool) {
+    // ¿Ya está ordenada, o justo al revés?
+    var i = 1
+    while i < n && !less(p[i], p[i -% 1]) { i = i +% 1 }
+    if i >= n { return }
+    if i == 1 {
+        while i < n && less(p[i], p[i -% 1]) { i = i +% 1 }
+        if i >= n {
+            for k in 0..n / 2 { __swap(p, k, n -% 1 -% k) }
+            return
+        }
+    }
+    let k0 = key(p[0])
+    var diff = 0 as u64
+    for i in 0..n { diff = diff | (key(p[i]) ^ k0) }
+    var bits = 0
+    while diff != 0 { bits = bits +% 1; diff = diff >> 1 }
+    let buf = __alloc<T>(n)
+    // Hasta 256 contadores por nivel, y con 64 bits como mucho hay 13 niveles.
+    let counts = __alloc<int>(3328)
+    __radix_level(p, buf, n, true, bits, counts, key, less)
+    __free(counts, 3328)
+    __free(buf, n)
+}
+// Los datos están en `p`; al terminar quedan en `p` si `home`, y si no en `q`. Así cada
+// reparto va de una lista a la otra sin copiar de vuelta.
+fn __radix_level<T>(p: ptr<T>, q: ptr<T>, n: int, home: bool, bits0: int, h: ptr<int>, key: fn(T) -> u64, less: fn(T, T) -> bool) {
+    var bits = bits0
+    while bits > 0 {
+        if n < 12 {
+            if home { __insertion(p, 1, n, less) } else { __insert_into(p, n, q, less) }
+            return
+        }
+        // En grupos pequeños, menos casillas: si no, costaría más recorrerlas que ordenar.
+        let width = min(bits, if n < 40 { 5 } else { if n < 600 { 6 } else { if n < 1000000 { 8 } else { 7 } } })
+        let slots = 1 << (width & 15)
+        let mask = (slots -% 1) as% u64
+        bits = bits -% width
+        let shift = bits as% u64 & 63
+        __fill(h, 0, slots)
+        for i in 0..n {
+            let d = __add(h, ((key(p[i]) >> shift) & mask) as% int)
+            d[0] = d[0] +% 1
+        }
+        // Todos iguales en estos bits: a por los siguientes.
+        if h[((key(p[0]) >> shift) & mask) as% int] == n { continue }
+        var at = 0
+        for d in 0..slots {
+            let m = h[d]
+            h[d] = at
+            at = at +% m
+        }
+        for i in 0..n {
+            let d = __add(h, ((key(p[i]) >> shift) & mask) as% int)
+            let o = d[0]
+            d[0] = o +% 1
+            __move(__add(q, o), __add(p, i), 1)
+        }
+        if bits == 0 {
+            if home { __move(p, q, n) }
+            return
+        }
+        var from = 0
+        for d in 0..slots {
+            let end = h[d]
+            let size = end -% from
+            let a = __add(q, from)
+            let b = __add(p, from)
+            if size > 11 {
+                __radix_level(a, b, size, !home, bits, __add(h, 256), key, less)
+            } else if size > 0 {
+                if home { __insert_into(a, size, b, less) } else { __insertion(a, 1, size, less) }
+            }
+            from = end
+        }
+        return
+    }
+    // Eran todos iguales: siguen en `p`.
+    if !home { __move(q, p, n) }
+}
+// Como `__insertion`, pero dejando el resultado en `out`.
+fn __insert_into<T>(p: ptr<T>, n: int, out: ptr<T>, less: fn(T, T) -> bool) {
+    for i in 0..n {
+        var j = i
+        while j > 0 && less(p[i], out[j -% 1]) {
+            __move(__add(out, j), __add(out, j -% 1), 1)
+            j = j -% 1
+        }
+        __move(__add(out, j), __add(p, i), 1)
+    }
+}
+
+// Ordenación rápida sin saltos, con montículo de reserva para los casos malos.
+fn __sort<T>(p: ptr<T>, n: int, less: fn(T, T) -> bool) {
+    var depth = 2
+    var k = n
+    while k > 0 { depth = depth +% 2; k /= 2 }
+    // Los datos simples usan una zona aparte para ordenar trozos pequeños sin saltos.
+    // Lo que tiene dueño no: si `less` fuera incoherente, un valor podría repetirse.
+    let tmp = if __needs_drop<T>() || n < 8 { __null<T>() } else { __alloc<T>(48) }
+    __quick(p, n, depth, tmp, less)
+    if !__isnull(tmp) { __free(tmp, 48) }
+}
+fn __quick<T>(p0: ptr<T>, n0: int, depth0: int, tmp: ptr<T>, less: fn(T, T) -> bool) {
+    var p = p0
+    var n = n0
+    var depth = depth0
+    let small = if __isnull(tmp) { 20 } else { 32 }
+    while n > small {
+        if depth <= 0 { __heap(p, n, less); return }
+        depth -= 1
+        // Pivote: mediana de tres (de nueve si es grande).
+        let m = n / 2
+        if n > 128 {
+            __median(p, 0, 1, 2, less)
+            __median(p, m - 1, m, m + 1, less)
+            __median(p, n - 3, n - 2, n - 1, less)
+            __median(p, 1, m, n - 2, less)
+        } else {
+            __median(p, 0, m, n - 1, less)
+        }
+        __swap(p, 0, m)
+        let mid = __split(p, n, less)
+        if mid < n / 16 {
+            // Muchos iguales al pivote: se apartan de una vez.
+            var l = mid +% 1
+            for i in mid +% 1..n {
+                __swap(p, l, i)
+                l = l +% (!less(p[mid], p[l]) as int)
+            }
+            __quick(p, mid, depth, tmp, less)
+            p = __add(p, l)
+            n = n -% l
+        } else if mid < n / 2 {
+            __quick(p, mid, depth, tmp, less)
+            p = __add(p, mid +% 1)
+            n = n -% mid -% 1
+        } else {
+            __quick(__add(p, mid +% 1), n -% mid -% 1, depth, tmp, less)
+            n = mid
+        }
+    }
+    if n >= 8 && !__isnull(tmp) { __small(p, n, tmp, less); return }
+    __insertion(p, 1, n, less)
+}
+// Pivote en p[0]: deja delante los menores y devuelve dónde queda el pivote.
+// Cada vuelta hace siempre lo mismo, así que el procesador no tiene que adivinar.
+fn __split<T>(p: ptr<T>, n: int, less: fn(T, T) -> bool) -> int {
+    let pivot = __take(p[0])
+    let first = __take(p[1])
+    var l = 1
+    var hole = 1
+    for i in 2..n {
+        __move(__add(p, hole), __add(p, l), 1)
+        __move(__add(p, l), __add(p, i), 1)
+        hole = i
+        l = l +% (less(p[l], pivot) as int)
+    }
+    __move(__add(p, hole), __add(p, l), 1)
+    let last = less(first, pivot)
+    __init(p[l], first)
+    l = l +% (last as int)
+    let mid = l -% 1
+    __move(p, __add(p, mid), 1)
+    __init(p[mid], pivot)
+    mid
+}
+// Ordena entre 8 y 32 datos simples: dos mitades en `tmp` y mezcla de vuelta.
+fn __small<T>(p: ptr<T>, n: int, tmp: ptr<T>, less: fn(T, T) -> bool) {
+    let half = n / 2
+    let ready = if n >= 16 { 8 } else { 4 }
+    if n >= 16 {
+        let t = __add(tmp, 32)
+        __four(p, t, less)
+        __four(__add(p, 4), __add(t, 4), less)
+        __merge(t, 8, tmp, less)
+        let q = __add(t, 8)
+        __four(__add(p, half), q, less)
+        __four(__add(p, half +% 4), __add(q, 4), less)
+        __merge(q, 8, __add(tmp, half), less)
+    } else {
+        __four(p, tmp, less)
+        __four(__add(p, half), __add(tmp, half), less)
+    }
+    __move(__add(tmp, ready), __add(p, ready), half -% ready)
+    __insertion(tmp, ready, half, less)
+    let r = __add(tmp, half)
+    __move(__add(r, ready), __add(p, half +% ready), n -% half -% ready)
+    __insertion(r, ready, n -% half, less)
+    __merge(tmp, n, p, less)
+}
+fn __four<T>(p: ptr<T>, out: ptr<T>, less: fn(T, T) -> bool) {
+    let c1 = less(p[1], p[0]) as int
+    let c2 = less(p[3], p[2]) as int
+    let a = __add(p, c1)
+    let b = __add(p, c1 ^ 1)
+    let c = __add(p, 2 +% c2)
+    let d = __add(p, 2 +% (c2 ^ 1))
+    let c3 = less(c[0], a[0])
+    let c4 = less(d[0], b[0])
+    let lo = if c3 { c } else { a }
+    let hi = if c4 { b } else { d }
+    let x = if c3 { a } else { if c4 { c } else { b } }
+    let y = if c4 { d } else { if c3 { b } else { c } }
+    let c5 = less(y[0], x[0])
+    __move(out, lo, 1)
+    __move(__add(out, 1), if c5 { y } else { x }, 1)
+    __move(__add(out, 2), if c5 { x } else { y }, 1)
+    __move(__add(out, 3), hi, 1)
+}
+// Mezcla las dos mitades ordenadas de `p` en `out`, desde los dos extremos a la vez.
+fn __merge<T>(p: ptr<T>, n: int, out: ptr<T>, less: fn(T, T) -> bool) {
+    let half = n / 2
+    var l = 0
+    var r = half
+    var le = half -% 1
+    var re = n -% 1
+    for i in 0..half {
+        let right = less(p[r], p[l])
+        __move(__add(out, i), __add(p, if right { r } else { l }), 1)
+        r = r +% (right as int)
+        l = l +% (!right as int)
+        let left = less(p[re], p[le])
+        __move(__add(out, n -% 1 -% i), __add(p, if left { le } else { re }), 1)
+        re = re -% (!left as int)
+        le = le -% (left as int)
+    }
+    if n & 1 == 1 {
+        // Con un `less` incoherente los índices pueden cruzarse: nunca se sale de p.
+        let k = if l <= le { l } else { r }
+        __move(__add(out, half), __add(p, min(max(k, 0), n -% 1)), 1)
+    }
+}
+fn __insertion<T>(p: ptr<T>, start: int, n: int, less: fn(T, T) -> bool) {
+    for i in start..n {
+        if less(p[i], p[i -% 1]) {
+            let t = __take(p[i])
+            var j = i
+            while j > 0 && less(t, p[j -% 1]) {
+                __move(__add(p, j), __add(p, j -% 1), 1)
+                j = j -% 1
+            }
+            __init(p[j], t)
+        }
+    }
+}
+// Deja la mediana de tres en la posición b.
+fn __median<T>(p: ptr<T>, a: int, b: int, c: int, less: fn(T, T) -> bool) {
+    if less(p[b], p[a]) { __swap(p, a, b) }
+    if less(p[c], p[b]) {
+        __swap(p, b, c)
+        if less(p[b], p[a]) { __swap(p, a, b) }
+    }
+}
+fn __heap<T>(p: ptr<T>, n: int, less: fn(T, T) -> bool) {
+    var i = n / 2
+    while i > 0 { i -= 1; __sift(p, i, n, less) }
+    var k = n
+    while k > 1 { k -= 1; __swap(p, 0, k); __sift(p, 0, k, less) }
+}
+fn __sift<T>(p: ptr<T>, i0: int, n: int, less: fn(T, T) -> bool) {
+    var i = i0
+    loop {
+        var c = 2 *% i +% 1
+        if c >= n { return }
+        if c +% 1 < n && less(p[c], p[c +% 1]) { c = c +% 1 }
+        if !less(p[i], p[c]) { return }
+        __swap(p, i, c)
+        i = c
+    }
+}

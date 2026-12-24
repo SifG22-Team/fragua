@@ -1,0 +1,4 @@
+// error: la función anónima no puede quedarse con «s»: usa s.clone()
+fn twice(f: fn()) { f(); f() }
+fn eat(move s: String) {}
+fn main() { let s = "a".to_string(); twice(|| eat(s)) }

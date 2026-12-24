@@ -1,0 +1,2 @@
+// error: no se puede cambiar «l» en mitad de una expresión que ya lo está usando
+fn main() { var l = ["a".to_string()]; l.retain(|x| { l.clear(); true }) }

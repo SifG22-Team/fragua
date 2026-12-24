@@ -1,0 +1,2 @@
+// error: «e» solo mira un valor que es de otro y no puede cambiarlo
+fn main() { var m: Map<int, List<int>> = Map.new(); let e = m.entry(1, []); m.clear(); e.push(1) }

@@ -1,0 +1,4 @@
+// error: no se puede tocar «l» aquí: «x» (línea 4) lo está mirando y se usa más abajo
+struct It { l: [String], i: int }
+impl It { fn next(mut self) -> Option<&String> { if self.i < self.l.len() { self.i += 1; Some(&self.l[self.i - 1]) } else { None } } }
+fn main() { var l = ["a".to_string()]; var it = It { l: l, i: 0 }; let x = it.next(); l.clear(); print(x) }

@@ -1,0 +1,6 @@
+// error: valor temporal
+fn make() -> String { "hola" }
+fn main() {
+    let w = make()[..2]
+    print(w)
+}

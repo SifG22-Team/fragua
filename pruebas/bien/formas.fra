@@ -1,0 +1,2 @@
+fn circle_area(r: f64) -> f64 { PI * r * r }
+test "círculo" { assert(circle_area(2.0) == 4.0 * PI) }

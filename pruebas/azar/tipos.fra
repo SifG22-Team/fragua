@@ -1,0 +1,35 @@
+struct Punto { x: int, y: int }
+impl Punto {
+    fn eq(self, o: Punto) -> bool { self.x == o.x }
+    fn cmp(self, o: Punto) -> int { if self.x < o.x { -1 } else if self.x > o.x { 1 } else { 0 } }
+    fn show(self, mut out: String) { out.push_str("{self.x}") }
+    fn hash(self, seed: u64) -> u64 { seed ^ (self.x as% u64) }
+    fn clone(self) -> Punto { Punto { x: self.x, y: 0 } }
+    fn mueve(mut self, d: int) { if d > 0 && d < 100 && self.x < 1000 { self.x += d } }
+    fn lejos(self) -> bool { self.x > 5 || self.y > 5 }
+}
+struct Caja { n: int, l: List<int> }
+impl Caja {
+    fn drop(mut self) { if self.l.len() > 0 { self.n = self.l[0] / 2 } }
+    fn toma(self, i: int) -> int { if i >= 0 && i < self.l.len() { self.l[i] } else { 0 } }
+}
+enum Forma { Nada, Cuadro(int), Doble(Box<Forma>, int) }
+fn area(f: Forma) -> int { match f { Nada => 0, Cuadro(n) => if n > 0 && n < 1000 { n * n } else { 0 }, Doble(g, k) => k / 2 } }
+fn hondo(f: Forma) -> int { match f { Doble(g, _) => area(g) & 1, _ => 0 } }
+fn iguales(a: Punto, b: Punto) -> int { if a == b { 1 } else { 2 } }
+fn menor(a: Punto, b: Punto) -> int { if a < b { a.x } else { b.x } }
+fn enseña(a: Punto) -> int { "{a}!".len() }
+fn copia(a: Punto) -> int { let b = a.clone(); b.y + 1 }
+fn mueve(mut a: Punto, d: int) -> int { a.mueve(d); a.x / 3 }
+fn guarda(n: int) -> int { let c = Caja { n: n, l: [n, 2] }; c.toma(1) }
+fn lista(l: [Punto]) -> int { var n = 0; for p in l { if p.lejos() { n += 1 } }; n }
+fn ordena(l: [Punto]) -> int { var c = l.to_list(); c.sort(); c.len() }
+fn quiza(o: Option<int>) -> int { match o { Some(n) => n / 2, None => 0 } }
+fn defecto(o: Option<int>) -> int { let n = o.or(4); if n > 0 { 100 / n } else { 0 } }
+fn seguro(o: Option<int>) -> int { if o.is_some() { o.unwrap() / 2 } else { 0 } }
+fn mapa(a: int, b: int) -> int { var m: Map<int, int> = Map.new(); m.insert(a, 1); m.insert(b, 2); 10 / m.len() }
+fn conjunto(l: [int]) -> int { var s: Set<int> = Set.new(); for x in l { s.add(x) }; s.len() }
+fn puntos(a: Punto, b: Punto) -> int { var m: Map<Punto, int> = Map.new(); m.insert(a.clone(), 1); if m.contains(b) { 1 } else { 0 } }
+fn par(t: (int, bool)) -> int { let (a, b) = t; if b { a / 2 } else { 7 } }
+fn capta(n: int) -> int { var t = 0; let k = n & 7; let l = [1, 2, 3].map(|x| x * k); for x in l { t = t +% x }; t }
+fn main() { print(iguales(Punto { x: 1, y: 2 }, Punto { x: 1, y: 3 }) + guarda(3) + copia(Punto { x: 1, y: 2 })) }

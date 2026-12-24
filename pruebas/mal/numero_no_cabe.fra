@@ -1,0 +1,3 @@
+// error: 999 no cabe en u8
+fn p(x: u8) -> u8 { if x > 999 { 1 } else { 2 } }
+fn main() { print(3) }

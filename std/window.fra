@@ -1,0 +1,145 @@
+// Ventanas: un bucle que dibuja y pregunta, y tus datos en variables normales.
+//
+//     use window
+//     fn main() {
+//         var w = Window.open("Contador", 360, 200)
+//         var n = 0
+//         while w.next() {
+//             w.text(24, 24, "Has pulsado {n} veces")
+//             if w.button(24, 80, 120, 40, "Sumar") { n += 1 }
+//         }
+//     }
+//
+// Los colores son 0xRRGGBB.
+
+extern "window.c" {
+    fn fw_open(title: str, w: int, h: int) -> int
+    fn fw_next(id: int, ms: int) -> int
+    fn fw_close(id: int)
+    fn fw_state(id: int, what: int) -> int
+    fn fw_typed(id: int) -> String
+    fn fw_clear(id: int, color: u32)
+    fn fw_box(id: int, x: f64, y: f64, w: f64, h: f64, r: f64, color: u32)
+    fn fw_line(id: int, ax: f64, ay: f64, bx: f64, by: f64, width: f64, color: u32)
+    fn fw_text(id: int, x: f64, y: f64, size: f64, bold: i32, color: u32, text: str)
+    fn fw_text_width(id: int, size: f64, bold: i32, text: str) -> f64
+}
+
+enum Key { Enter, Escape, Backspace, Delete, Tab, Space, Left, Right, Up, Down, Home, End }
+
+struct Window {
+    id: int,
+    // El fondo, las letras y el color de lo que se puede pulsar. Se pueden cambiar.
+    back: u32, ink: u32, accent: u32,
+    // Qué casilla de texto recibe lo que se teclea (1, la primera), y cuántas van en este dibujo.
+    focus: int, fields: int,
+}
+
+impl Window {
+    fn open(title: str, width: int, height: int) -> Window
+        requires width > 0 && width <= 10000 && height > 0 && height <= 10000
+    {
+        let id = fw_open(title, width, height)
+        if id == -2 { panic("las ventanas solo funcionan en Windows, de momento / windows only work on Windows for now") }
+        if id < 0 { panic("no se ha podido abrir la ventana / the window could not be opened") }
+        Window { id: id, back: 0xF5F6FA, ink: 0x1B1F2A, accent: 0x3D6BFF, focus: 1, fields: 0 }
+    }
+    // Enseña lo dibujado, espera a que pase algo y empieza un dibujo nuevo. false: la han cerrado.
+    fn next(mut self) -> bool { self.tick(-1) }
+    // Lo mismo sin esperar más de `ms` milésimas: para lo que se mueve solo.
+    fn tick(mut self, ms: int) -> bool {
+        if fw_next(self.id, ms) == 0 { return false }
+        if self.pressed(Tab) && self.fields > 0 { self.focus = self.focus % self.fields +% 1 }
+        self.fields = 0
+        fw_clear(self.id, self.back)
+        true
+    }
+    fn drop(mut self) { fw_close(self.id) }
+
+    // ---- qué ha pasado ----
+    fn width(self) -> int { fw_state(self.id, 0) }
+    fn height(self) -> int { fw_state(self.id, 1) }
+    fn mouse(self) -> (int, int) { (fw_state(self.id, 2), fw_state(self.id, 3)) }
+    // Acaban de soltar el botón del ratón; sigue apretado.
+    fn clicked(self) -> bool { fw_state(self.id, 4) != 0 }
+    fn held(self) -> bool { fw_state(self.id, 5) != 0 }
+    fn over(self, x: int, y: int, w: int, h: int) -> bool {
+        let (mx, my) = self.mouse()
+        mx >= x && my >= y && mx < x +% w && my < y +% h
+    }
+    fn typed(self) -> String { fw_typed(self.id) }
+    fn pressed(self, k: Key) -> bool {
+        let n = match k { Enter => 0, Escape => 1, Backspace => 2, Delete => 3, Tab => 4, Space => 5, Left => 6, Right => 7, Up => 8, Down => 9, Home => 10, End => 11 }
+        fw_state(self.id, 6) >> n & 1 == 1
+    }
+
+    // ---- dibujar ----
+    fn rect(self, x: int, y: int, w: int, h: int, color: u32) { self.round(x, y, w, h, 0, color) }
+    // Con las esquinas redondas.
+    fn round(self, x: int, y: int, w: int, h: int, r: int, color: u32) {
+        fw_box(self.id, x as f64, y as f64, w as f64, h as f64, r as f64, color)
+    }
+    fn circle(self, x: int, y: int, r: int, color: u32) {
+        let (x, y, r) = (x as f64, y as f64, r as f64)
+        fw_box(self.id, x - r, y - r, r * 2.0, r * 2.0, r, color)
+    }
+    fn line(self, x1: int, y1: int, x2: int, y2: int, width: int, color: u32) {
+        fw_line(self.id, x1 as f64, y1 as f64, x2 as f64, y2 as f64, width as f64, color)
+    }
+    fn text(self, x: int, y: int, text: str) { self.write(x, y, 16, self.ink, text) }
+    fn write(self, x: int, y: int, size: int, color: u32, text: str) {
+        fw_text(self.id, x as f64, y as f64, size as f64, 0, color, text)
+    }
+    fn title(self, x: int, y: int, size: int, text: str) {
+        fw_text(self.id, x as f64, y as f64, size as f64, 1, self.ink, text)
+    }
+    fn text_width(self, size: int, text: str) -> int { (fw_text_width(self.id, size as f64, 0, text) + 0.5) as% int }
+
+    // ---- cosas que se usan ----
+    // true cuando lo pulsan.
+    fn button(self, x: int, y: int, w: int, h: int, text: str) -> bool {
+        let over = self.over(x, y, w, h)
+        self.round(x, y, w, h, 10, self.accent)
+        if over { self.round(x, y, w, h, 10, if self.held() { 0xD0000000 } else { 0xDDFFFFFF }) }
+        let wide = fw_text_width(self.id, 15.0, 1, text)
+        fw_text(self.id, x as f64 + (w as f64 - wide) / 2.0, y as f64 + (h as f64 - 20.0) / 2.0, 15.0, 1, 0xFFFFFF, text)
+        over && self.clicked()
+    }
+    // Una casilla para escribir. true cuando pulsan Intro en ella.
+    fn input(mut self, x: int, y: int, w: int, h: int, mut text: String) -> bool {
+        self.fields = self.fields +% 1
+        let me = self.fields
+        if self.clicked() {
+            if self.over(x, y, w, h) { self.focus = me } else if self.focus == me { self.focus = 0 }
+        }
+        let mine = self.focus == me
+        if mine {
+            text.push_str(self.typed())
+            if self.pressed(Backspace) { text.pop() }
+        }
+        self.round(x, y, w, h, 10, if mine { self.accent } else { 0xC9CEDA })
+        self.round(x +% 1, y +% 1, w -% 2, h -% 2, 9, 0xFFFFFF)
+        // Si no cabe, se ve el final.
+        var from = 0
+        while from < text.len() && self.text_width(16, text[from..]) > w -% 28 {
+            from += 1
+            while from < text.len() && text[from] & 0xC0 == 0x80 { from += 1 }
+        }
+        let seen = text[from..]
+        let top = y as f64 + (h as f64 - 22.0) / 2.0
+        fw_text(self.id, x as f64 + 12.0, top, 16.0, 0, 0x1B1F2A, seen)
+        if mine { fw_box(self.id, x as f64 + 13.0 + fw_text_width(self.id, 16.0, 0, seen), top + 1.0, 1.5, 20.0, 0.0, self.accent) }
+        mine && self.pressed(Enter)
+    }
+    // Una casilla de sí o no.
+    fn check(self, x: int, y: int, text: str, mut on: bool) {
+        let w = self.text_width(16, text)
+        if self.clicked() && self.over(x, y, w +% 34, 24) { on = !on }
+        self.round(x, y +% 1, 22, 22, 6, if on { self.accent } else { 0xC9CEDA })
+        if on {
+            self.line(x +% 6, y +% 12, x +% 10, y +% 16, 2, 0xFFFFFF)
+            self.line(x +% 10, y +% 16, x +% 17, y +% 8, 2, 0xFFFFFF)
+        } else { self.round(x +% 1, y +% 2, 20, 20, 5, 0xFFFFFF) }
+        self.text(x +% 32, y, text)
+    }
+}

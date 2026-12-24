@@ -1,0 +1,164 @@
+// ---- varios hilos ----
+// Una `par fn` se ejecuta en varios hilos a la vez. El compilador impide que cambie
+// variables de fuera, así que no puede haber carreras de datos.
+extern fn rt_threads() -> int
+
+// Cuántos hilos trabajan a la vez (se puede fijar con FRAGUA_THREADS).
+fn threads() -> int { rt_threads() }
+
+fn __parallel(n: int, grain: int, f: par fn(int, int)) { __par(n, grain, f) }
+fn __grain(n: int) -> int { max(1, n / (rt_threads() * 16)) }
+
+// Lista con f(0), f(1), ..., f(n - 1).
+fn par_range<U>(n: int, f: par fn(int) -> U) -> List<U> {
+    var l: List<U> = List.with_capacity(n)
+    let out = l.ptr
+    __parallel(n, __grain(n), |lo, hi| { for i in lo..hi { __init(out[i], f(i)) } })
+    if n > 0 { l.len = n }
+    l
+}
+// Hace las dos cosas a la vez y devuelve los dos resultados.
+fn both<A, B>(a: once fn() -> A, b: once fn() -> B) -> (A, B) {
+    let x = __alloc<A>(1)
+    let y = __alloc<B>(1)
+    __parallel(2, 1, |lo, hi| {
+        for i in lo..hi { if i == 0 { __init(x[0], a()) } else { __init(y[0], b()) } }
+    })
+    let r = (__take(x[0]), __take(y[0]))
+    __free(x, 1)
+    __free(y, 1)
+    r
+}
+impl<T> [T] {
+    fn par_map<U>(self, f: par fn(T) -> U) -> List<U> {
+        let p = __ptr(self)
+        par_range(self.len(), |i| f(p[i]))
+    }
+    fn par_filter(self, f: par fn(T) -> bool) -> List<T> {
+        let keep = self.par_map(f)
+        var l: List<T> = []
+        for i in 0..self.len() { if keep[i] { l.push(self[i].clone()) } }
+        l
+    }
+    // Cambia cada elemento.
+    fn par_each(mut self, f: par fn(mut T)) {
+        let p = __ptr(self)
+        let n = self.len()
+        __parallel(n, __grain(n), |lo, hi| { for i in lo..hi { f(mut p[i]) } })
+    }
+    // Reparte la lista en trozos de `size`; `f` recibe dónde empieza cada uno.
+    fn par_chunks(mut self, size: int, f: par fn(int, mut [T])) {
+        if size < 1 { panic("par_chunks: {size}") }
+        let p = __ptr(self)
+        let n = self.len()
+        __parallel((n + size - 1) / size, 1, |lo, hi| {
+            for i in lo..hi {
+                let at = i * size
+                var part = __slice(__add(p, at), min(size, n - at))
+                f(at, mut part)
+            }
+        })
+    }
+    // Reduce por partes: cada una empieza en `start()`, suma con `step` y se junta en orden
+    // con `join`. Las partes no dependen de los hilos, así que el resultado es siempre igual.
+    fn par_fold<A>(self, start: par fn() -> A, step: par fn(mut A, T), join: fn(mut A, move A)) -> A {
+        let n = self.len()
+        let p = __ptr(self)
+        let k = min(64, n)
+        var parts = par_range(k, |i| {
+            var a = start()
+            for j in n * i / k..n * (i + 1) / k { step(mut a, p[j]) }
+            a
+        })
+        var a = start()
+        for i in 0..k { join(mut a, __take(parts.ptr[i])) }
+        parts.len = 0
+        a
+    }
+    fn par_sort(mut self) { __par_sort(__ptr(self), self.len(), |p, n| __sort_plain(p, n), |a, b| a < b) }
+    fn par_sort_by(mut self, less: par fn(T, T) -> bool) { __par_sort(__ptr(self), self.len(), |p, n| __sort(p, n, less), less) }
+}
+fn __sort_plain<T>(p: ptr<T>, n: int) {
+    if __radix<T>() != 0 && n >= 256 { __radix_sort(p, n, |x| __key(x), |a, b| __key(a) < __key(b)) } else { __sort(p, n, |a, b| a < b) }
+}
+// Ordena trozos a la vez y luego los mezcla por parejas, también repartiendo cada mezcla.
+fn __par_sort<T>(p: ptr<T>, n: int, sort: par fn(ptr<T>, int), less: par fn(T, T) -> bool) {
+    let t = rt_threads()
+    if n < 4096 || t == 1 { sort(p, n); return }
+    var runs = 1
+    while runs < t { runs *= 2 }
+    __parallel(runs, 1, |lo, hi| {
+        for i in lo..hi {
+            let a = n * i / runs
+            sort(__add(p, a), n * (i + 1) / runs - a)
+        }
+    })
+    let buf = __alloc<T>(n)
+    var from = p
+    var to = buf
+    var width = 1
+    while width < runs {
+        for r in 0..runs / (width * 2) {
+            let a = n * (r * width * 2) / runs
+            let m = n * (r * width * 2 + width) / runs
+            let b = n * (r * width * 2 + width * 2) / runs
+            __par_merge(__add(from, a), m - a, b - m, __add(to, a), t, less)
+        }
+        let s = from
+        from = to
+        to = s
+        width *= 2
+    }
+    if width > 1 && __bits_odd(runs) { __move(p, buf, n) }
+    __free(buf, n)
+}
+fn __bits_odd(runs: int) -> bool {
+    var k = 0
+    var r = runs
+    while r > 1 { r /= 2; k += 1 }
+    k % 2 == 1
+}
+// Mezcla p[0..na] y p[na..na+nb] en `out`. Los cortes se calculan antes y en orden: aunque
+// `less` sea incoherente, cada elemento va a un sitio y solo a uno.
+fn __par_merge<T>(p: ptr<T>, na: int, nb: int, out: ptr<T>, t: int, less: par fn(T, T) -> bool) {
+    let n = na + nb
+    let parts = max(1, min(t * 2, n / 2048))
+    let q = __add(p, na)
+    var cuts: List<int> = [0]
+    for k in 1..parts {
+        let d = n * k / parts
+        let d0 = n * (k - 1) / parts
+        let i0 = cuts[k - 1]
+        // Cuántos de `p` entran en los `d` primeros.
+        var lo = max(0, d - nb)
+        var hi = min(d, na)
+        while lo < hi {
+            let i = (lo + hi) / 2
+            if less(q[d - i - 1], p[i]) { hi = i } else { lo = i + 1 }
+        }
+        lo = max(lo, max(i0, d - nb))
+        lo = min(lo, min(na, d - (d0 - i0)))
+        cuts.push(lo)
+    }
+    cuts.push(na)
+    let c = cuts.ptr
+    __parallel(parts, 1, |x, y| {
+        for k in x..y {
+            let d0 = n * k / parts
+            let d1 = n * (k + 1) / parts
+            __merge_runs(__add(p, c[k]), c[k + 1] - c[k], __add(q, d0 - c[k]), d1 - c[k + 1] - (d0 - c[k]), __add(out, d0), less)
+        }
+    })
+}
+fn __merge_runs<T>(a: ptr<T>, na: int, b: ptr<T>, nb: int, out: ptr<T>, less: fn(T, T) -> bool) {
+    var i = 0
+    var j = 0
+    while i < na && j < nb {
+        let r = less(b[j], a[i])
+        __move(__add(out, i +% j), if r { __add(b, j) } else { __add(a, i) }, 1)
+        j = j +% (r as int)
+        i = i +% (!r as int)
+    }
+    __move(__add(out, i + j), __add(a, i), na - i)
+    __move(__add(out, na + j), __add(b, j), nb - j)
+}

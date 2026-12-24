@@ -1,0 +1,101 @@
+# Prepara una versión: pasa toda la batería en Windows y Linux, crea los programas y, si se ha subido
+# una etiqueta «v…», los deja en un lanzamiento EN BORRADOR. Publicarlo lo decide una persona.
+name: Preparar lanzamiento
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lanzar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: '1.99.1'
+  LLVM_MINGW: '20261020'
+
+jobs:
+  crear:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, runner: windows-2025, target: x86_64-pc-windows-msvc, mingw: x86_64, sha: fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd }
+          - { name: windows-arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc, mingw: aarch64, sha: 8f24fedd0b75c674c6c83dec2d76a7ac31a690120212843a17e465ef49854f69 }
+          - { name: linux-x64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal && rustup target add ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      # La misma versión de clang que se recomienda a quien lo usa, comprobada.
+      - if: runner.os == 'Windows'
+        run: |
+          n=llvm-mingw-$LLVM_MINGW-ucrt-${{ matrix.mingw }}
+          curl -sSfL -o "$RUNNER_TEMP/clang.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/$n.zip"
+          echo "${{ matrix.sha }} *$RUNNER_TEMP/clang.zip" | sha256sum -c -
+          7z x -y -bso0 -o"$RUNNER_TEMP" "$RUNNER_TEMP/clang.zip"
+          cygpath -w "$RUNNER_TEMP/$n/bin" >> "$GITHUB_PATH"
+      - run: clang --version
+      - run: cargo test --locked --no-fail-fast
+        timeout-minutes: 15
+      # El programa no depende de nada que haya que instalar aparte, salvo clang.
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+        env:
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+      - name: Empaquetar y probar el paquete
+        run: |
+          d=fragua-${{ matrix.name }}
+          mkdir -p "$d/docs"
+          cp target/${{ matrix.target }}/release/fragua${{ runner.os == 'Windows' && '.exe' || '' }} "$d/"
+          cp README.md CAMBIOS.md LICEN* "$d/"
+          cp docs/guia.md "$d/docs/"
+          cp -r ejemplos "$d/"
+          (cd "$d" && ./fragua run ejemplos/hola.fra && ./fragua prove ejemplos/demostrar.fra && ./fragua --version)
+          rm -f "$d"/ejemplos/*.exe
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$d.zip" "$d"; else tar czf "$d.tar.gz" "$d"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fragua-${{ matrix.name }}
+          path: |
+            fragua-${{ matrix.name }}.zip
+            fragua-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  borrador:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: crear
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: listo
+          merge-multiple: true
+      - name: Dejar el lanzamiento en borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 editores/vscode/empaquetar.py
+          cp editores/vscode/fragua.vsix listo/
+          (cd listo && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          grep -q "^version = \"${TAG#v}\"" Cargo.toml
+          awk -v v="## ${TAG#v}" 'index($0, v) == 1 { p = 1; next } /^## / { p = 0 } p' CAMBIOS.md > notas.md
+          test -s notas.md
+          gh release create "$TAG" --draft --prerelease --verify-tag --title "Fragua ${TAG#v}" --notes-file notas.md listo/*

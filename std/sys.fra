@@ -1,0 +1,169 @@
+// Números, archivos, consola y reloj.
+
+const PI = 3.141592653589793
+
+impl f64 {
+    fn sqrt(self) -> f64 { __llvm<f64>("llvm.sqrt.f64", self) }
+    fn sin(self) -> f64 { __llvm<f64>("llvm.sin.f64", self) }
+    fn cos(self) -> f64 { __llvm<f64>("llvm.cos.f64", self) }
+    fn tan(self) -> f64 { __llvm<f64>("tan", self) }
+    fn atan2(self, x: f64) -> f64 { __llvm<f64>("atan2", self, x) }
+    fn exp(self) -> f64 { __llvm<f64>("llvm.exp.f64", self) }
+    fn ln(self) -> f64 { __llvm<f64>("llvm.log.f64", self) }
+    fn log10(self) -> f64 { __llvm<f64>("llvm.log10.f64", self) }
+    fn pow(self, e: f64) -> f64 { __llvm<f64>("llvm.pow.f64", self, e) }
+    fn abs(self) -> f64 { __llvm<f64>("llvm.fabs.f64", self) }
+    fn floor(self) -> f64 { __llvm<f64>("llvm.floor.f64", self) }
+    fn ceil(self) -> f64 { __llvm<f64>("llvm.ceil.f64", self) }
+    fn round(self) -> f64 { __llvm<f64>("llvm.round.f64", self) }
+    fn mul_add(self, b: f64, c: f64) -> f64 { __llvm<f64>("llvm.fma.f64", self, b, c) }
+    fn is_nan(self) -> bool { self != self }
+}
+impl int {
+    fn abs(self) -> int { if self < 0 { -self } else { self } }
+    fn pow(self, e: int) -> int
+        requires e >= 0
+    {
+        var r = 1
+        var b = self
+        var e = e
+        loop {
+            if e & 1 == 1 { r *= b }
+            e >>= 1
+            if e == 0 { return r }
+            b *= b
+        }
+    }
+}
+impl u64 {
+    fn count_ones(self) -> int { __llvm<u64>("llvm.ctpop.i64", self) as% int }
+    fn rotate_left(self, n: u64) -> u64 { __llvm<u64>("llvm.fshl.i64", self, self, n) }
+}
+
+// Números al azar repetibles (no valen para contraseñas).
+struct Random { state: u64 }
+impl Random {
+    fn new(seed: int) -> Random { Random { state: seed as% u64 } }
+    fn next(mut self) -> u64 {
+        self.state = self.state +% 0x9E3779B97F4A7C15
+        var z = self.state
+        z = (z ^ z >> 30) *% 0xBF58476D1CE4E5B9
+        z = (z ^ z >> 27) *% 0x94D049BB133111EB
+        z ^ z >> 31
+    }
+    // Entero entre lo (incluido) y hi (sin incluir).
+    fn range(mut self, lo: int, hi: int) -> int
+        requires lo < hi
+    {
+        lo +% (self.next() % (hi -% lo) as% u64) as% int
+    }
+    // Decimal entre 0 y 1.
+    fn float(mut self) -> f64 { (self.next() >> 11) as f64 / 9007199254740992.0 }
+}
+
+extern fn rt_read_file(p: ptr<u8>, n: int, mut out: String) -> int
+extern fn rt_write_file(p: ptr<u8>, n: int, q: ptr<u8>, m: int, append: int) -> int
+extern fn rt_remove_file(p: ptr<u8>, n: int) -> int
+extern fn rt_make_dir(p: ptr<u8>, n: int) -> int
+extern fn rt_errmsg(code: int, mut out: String)
+extern fn rt_kind(p: ptr<u8>, n: int) -> int
+extern fn rt_list_dir(p: ptr<u8>, n: int, mut out: String) -> int
+extern fn rt_read_line(mut out: String) -> int
+extern fn rt_env(p: ptr<u8>, n: int, mut out: String) -> int
+extern fn rt_argc() -> int
+extern fn rt_arg(i: int, mut out: String)
+extern fn rt_exit(code: int)
+extern fn rt_unix_ms() -> int
+extern fn rt_ticks() -> int
+extern fn rt_spanish() -> int
+
+fn __io_error(path: str, code: int) -> String {
+    var s = "{path}: "
+    rt_errmsg(code, mut s)
+    s
+}
+fn read_file(path: str) -> Result<String, String> {
+    var s = String.new()
+    let e = rt_read_file(__ptr(path), path.len(), mut s)
+    if e != 0 { return Err(__io_error(path, e)) }
+    if rt_utf8_ok(s.ptr, s.len) == 0 { return Err("{path}: UTF-8?") }
+    Ok(s)
+}
+fn read_bytes(path: str) -> Result<List<u8>, String> {
+    var s = String.new()
+    let e = rt_read_file(__ptr(path), path.len(), mut s)
+    if e != 0 { return Err(__io_error(path, e)) }
+    let l = List { ptr: s.ptr, len: s.len, cap: s.cap }
+    __forget(s)
+    Ok(l)
+}
+fn write_file(path: str, text: str) -> Result<(), String> {
+    let e = rt_write_file(__ptr(path), path.len(), __ptr(text), text.len(), 0)
+    if e != 0 { Err(__io_error(path, e)) } else { Ok(()) }
+}
+fn write_bytes(path: str, data: [u8]) -> Result<(), String> {
+    let e = rt_write_file(__ptr(path), path.len(), __ptr(data), data.len(), 0)
+    if e != 0 { Err(__io_error(path, e)) } else { Ok(()) }
+}
+fn append_file(path: str, text: str) -> Result<(), String> {
+    let e = rt_write_file(__ptr(path), path.len(), __ptr(text), text.len(), 1)
+    if e != 0 { Err(__io_error(path, e)) } else { Ok(()) }
+}
+// Borra un archivo (nunca una carpeta).
+fn remove_file(path: str) -> Result<(), String> {
+    let e = rt_remove_file(__ptr(path), path.len())
+    if e != 0 { Err(__io_error(path, e)) } else { Ok(()) }
+}
+// Crea una carpeta dentro de otra que ya exista.
+fn make_dir(path: str) -> Result<(), String> {
+    let e = rt_make_dir(__ptr(path), path.len())
+    if e != 0 { Err(__io_error(path, e)) } else { Ok(()) }
+}
+fn exists(path: str) -> bool { rt_kind(__ptr(path), path.len()) != 0 }
+fn is_dir(path: str) -> bool { rt_kind(__ptr(path), path.len()) == 2 }
+// Nombres de lo que hay en una carpeta, ordenados.
+fn list_dir(path: str) -> Result<List<String>, String> {
+    var s = String.new()
+    let e = rt_list_dir(__ptr(path), path.len(), mut s)
+    if e != 0 { return Err(__io_error(path, e)) }
+    var l: List<String> = []
+    for n in s.split("\0") { if !n.is_empty() { l.push(n.to_string()) } }
+    l.sort()
+    Ok(l)
+}
+// Una línea del teclado, o None si se ha acabado la entrada.
+fn read_line() -> Option<String> {
+    var s = String.new()
+    if rt_read_line(mut s) == 0 { return None }
+    if rt_utf8_ok(s.ptr, s.len) == 0 { return Some(String.new()) }
+    Some(s)
+}
+// Argumentos del programa, sin su nombre.
+fn args() -> List<String> {
+    var l: List<String> = []
+    for i in 1..rt_argc() {
+        var s = String.new()
+        rt_arg(i, mut s)
+        l.push(s)
+    }
+    l
+}
+fn env(name: str) -> Option<String> {
+    var s = String.new()
+    if rt_env(__ptr(name), name.len(), mut s) == 0 { None } else { Some(s) }
+}
+fn exit(code: int) { rt_exit(code) }
+// Milisegundos desde 1970.
+fn unix_ms() -> int { rt_unix_ms() }
+// Reloj para medir tiempos, en nanosegundos.
+fn ticks() -> int { rt_ticks() }
+
+fn __main_result<E>(move r: Result<(), E>) -> int {
+    match move r {
+        Ok(_) => 0,
+        Err(e) => {
+            eprint("error: {e}")
+            1
+        }
+    }
+}

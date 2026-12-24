@@ -1,0 +1,6 @@
+// error: esto es una vista de «t», que desaparece aquí: usa .to_string() o .clone() para quedarte con una copia
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn mk() -> H { let t = "a".to_string(); H { s: t } }
+fn main() { print(mk().s) }

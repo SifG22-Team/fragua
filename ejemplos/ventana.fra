@@ -1,0 +1,27 @@
+// Una lista de tareas con ventana.
+use window
+
+struct Task { text: String, done: bool }
+
+fn main() {
+    var w = Window.open("Tareas", 420, 460)
+    var tasks: List<Task> = []
+    var new = String.new()
+    while w.next() {
+        w.title(28, 22, 28, "Tareas")
+        let enter = w.input(28, 76, 264, 44, mut new)
+        if (w.button(304, 76, 88, 44, "Añadir") || enter) && !new.is_empty() {
+            tasks.push(Task { text: replace(mut new, String.new()), done: false })
+            w.focus = 1
+        }
+        var y = 144
+        for mut t in tasks {
+            w.check(28, y, t.text, mut t.done)
+            y += 38
+        }
+        var left = 0
+        for t in tasks { if !t.done { left += 1 } }
+        w.write(28, w.height() - 44, 14, 0x7A8194, "Pendientes: {left}")
+        if left < tasks.len() && w.button(292, w.height() - 54, 100, 36, "Limpiar") { tasks.retain(|t| !t.done) }
+    }
+}

@@ -1,0 +1,122 @@
+// Nada de lo que empieza por `no_` puede quedar demostrado: es falso, aunque lo parezca.
+struct Punto { x: int, y: int }
+fn fib(n: int) -> int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+fn fact(n: int) -> int { if n <= 0 { 1 } else { n * fact(n - 1) } }
+// No termina: usar su definición como igualdad permitiría demostrar cualquier cosa.
+fn raro(n: int) -> int { if n == 12345 { 0 } else { raro(n) + 1 } }
+fn lejos(n: int) -> int { if n == 0 { 0 } else { lejos(n - 1) + 1 } }
+
+fn no_fib(n: int) -> int requires n >= 0 ensures result == fib(n) {
+    var a = 0
+    var b = 1
+    for _ in 1..n { let t = a + b; a = b; b = t }
+    a
+}
+fn no_fib_negativo(n: int) -> int ensures result == fib(n) {
+    var a = 0
+    var b = 1
+    for _ in 0..n { let t = a + b; a = b; b = t }
+    a
+}
+fn no_fact(n: int) -> int ensures result == fact(n) {
+    var r = 1
+    for i in 1..n { r *= i }
+    r
+}
+fn no_raro(n: int) -> int requires n == 12345 ensures result == raro(n) { 7 }
+fn no_absurdo(n: int) -> int ensures result == raro(0) || result == lejos(-1) || result == 5 { n }
+fn no_gauss(n: int) -> int ensures result == n * (n + 1) / 2 {
+    var s = 0
+    for i in 1..=n { s += i }
+    s
+}
+fn no_gauss_corto(n: int) -> int requires n >= 0 ensures result * 2 == n * (n + 1) {
+    var s = 0
+    for i in 0..n { s += i }
+    s
+}
+fn no_salta(n: int) -> int requires n >= 0 ensures result == n {
+    var c = 0
+    for i in 0..n { if i == 3 { continue }; c += 1 }
+    c
+}
+fn no_corta(n: int) -> int requires n >= 0 ensures result == n {
+    var c = 0
+    for i in 0..n { if i == 100 { break }; c += 1 }
+    c
+}
+fn no_vuelve(n: int) -> int requires n >= 0 ensures result == n {
+    for i in 0..n { if i == 5 { return 0 } }
+    n
+}
+fn no_induccion(n: int) -> int requires n >= 0 ensures result * 2 == n * (n + 1) { if n == 0 { 1 } else { n + no_induccion(n - 1) } }
+fn no_medio(a: int, b: int) -> int ensures a <= result && result <= b { a / 2 + b / 2 }
+fn no_buscar(l: [int], x: int) -> int ensures result == -1 || l[result] != x {
+    for i in 0..l.len() { if l[i] == x { return i } }
+    -1
+}
+fn no_buscar_borde(l: [int], x: int) -> int ensures result < l.len() {
+    var i = 0
+    while i < l.len() && l[i] != x { i += 1 }
+    i
+}
+fn no_resto(a: int, b: int) -> int requires b > 0 ensures result >= 0 { a % b }
+fn no_division(a: int) -> int ensures result * 2 == a { a / 2 }
+fn no_division_negativa(a: int) -> int ensures result * 2 <= a { a / 2 }
+fn no_desplaza(a: int) -> int ensures result * 2 >= a { a >> 1 }
+fn no_signo(a: int, b: int) -> int ensures result >= 0 { if a > 0 { a * a } else { a * b } }
+fn no_vuelta(a: u8) -> u8 ensures result > a { a +% 1 }
+fn no_vuelta_int(a: int) -> int ensures result > a { a +% 1 }
+fn no_recorte(a: int) -> int ensures result == a { a as% i8 as int }
+fn no_sin_signo(a: u64, b: u64) -> u64 ensures result >= a { a -% b }
+fn no_bits(x: int) -> int ensures result < 15 { x & 15 }
+fn no_tapada(x: int) -> int ensures result == x { let y = x; { let y = 3; _ = y }; var z = y; { var z = 4; z += 1; _ = z }; z += 1; z }
+fn no_mover(mut p: Punto) ensures p.x > 0 { p.y = 5 }
+fn sube(mut x: int) { x += 1 }
+fn no_llamada(n: int) -> int ensures result == n { var a = n; sube(mut a); a }
+fn no_cierre(l: [int]) -> int ensures result == 0 {
+    var total = 0
+    _ = l.map(|x| { total += 1; x })
+    total
+}
+fn no_lista(n: int) -> List<int> requires n >= 0 ensures result.len() == n {
+    var l: List<int> = []
+    for i in 0..n { if i != 2 { l.push(i) } }
+    l
+}
+fn no_elemento(l: [int]) -> int requires l.len() > 1 ensures result == l[0] {
+    var a = l.to_list()
+    a[1] = 9
+    a[0] = 8
+    a[0]
+}
+fn no_quita(mut l: List<int>) -> int ensures result == l.len() { let n = l.len(); _ = l.pop(); n }
+fn no_ordena(mut l: List<int>) -> int requires l.len() > 0 ensures result == l[0] { let a = l[0]; l.sort(); a }
+fn no_alterna(n: int) -> int requires n >= 0 ensures result == 0 {
+    var a = 0
+    var b = 1
+    for _ in 0..n { let t = a; a = b; b = t }
+    a
+}
+fn no_doble_bucle(n: int) -> int requires n >= 0 ensures result == n * n {
+    var c = 0
+    for i in 0..n { for _ in 0..i { c += 1 } }
+    c
+}
+fn no_mientras(n: int) -> int ensures result == n { var i = 0; while i < n { i += 1 }; i }
+fn no_pasos(n: int) -> int requires n >= 0 ensures result == n { var i = 0; while i < n { i += 2 }; i }
+fn no_maximo(l: [int]) -> int requires l.len() > 0 ensures result > l[0] {
+    var m = l[0]
+    for x in l { if x > m { m = x } }
+    m
+}
+fn no_decimal(x: f64) -> bool ensures result { x == x }
+fn no_decimal_suma(x: f64) -> bool ensures result { x + 1.0 > x }
+fn no_opcion(o: Option<int>) -> int ensures result > 0 { match o { Some(x) => x, None => 1 } }
+fn no_texto(s: str) -> bool ensures result { s.len() < 3 }
+test "no_ resta conmuta"(a: i32, b: i32) { assert(a as int - b as int == b as int - a as int) }
+test "no_ siempre cabe"(a: int) { assert(a + 1 > a) }
+test "no_ cuadrado mayor"(a: i32) { let x = a as int; assert(x * x > x) }
+test "no_ dentro"(l: List<int>, i: int) requires i >= 0 { assert(l.len() == 0 || l[i] == l[i]) }
+test "no_ divide"(a: int, b: int) { assert(a / b * b + a % b == a) }
+test "no_ divide el mínimo"(a: int, b: int) requires b != 0 { assert(a / b * b + a % b == a) }

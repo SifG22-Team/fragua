@@ -1,0 +1,4 @@
+// error: no se puede cambiar «s» en mitad de una expresión que ya lo está usando
+struct T { a: str, b: int }
+fn cl(mut s: String) -> int { s.clear(); 1 }
+fn main() { var s = "a".to_string(); let t = T { a: s, b: cl(mut s) }; print(t.a) }

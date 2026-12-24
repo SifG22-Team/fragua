@@ -1,0 +1,7 @@
+// error: envuélvelo en Int(x)
+use json
+fn main() {
+    var o = Json.object()
+    o.set("id", 5)
+    print(o)
+}

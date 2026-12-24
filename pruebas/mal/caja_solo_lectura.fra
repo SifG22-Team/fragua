@@ -1,0 +1,4 @@
+// error: es de solo lectura
+struct N { v: int }
+fn f(b: Box<N>) { b.v = 2 }
+fn main() { f(Box.new(N { v: 1 })) }

@@ -1,0 +1,6 @@
+// error: una vista («h») de «s» se usa después de que «s» desaparezca
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn keep(mut h: HL, f: fn() -> str) { h.l.push(f()) }
+fn main() { var h = HL { l: [] }; { let s = "x".to_string(); keep(mut h, || s) }; print(h.l) }

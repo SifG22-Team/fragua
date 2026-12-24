@@ -1,0 +1,5 @@
+// error: no se puede cambiar «c» en mitad de una expresión que ya lo está usando
+struct C { a: List<int> }
+impl C { fn m(mut self) -> &mut List<int> { self.a } }
+fn two(mut a: List<int>, mut b: List<int>) { a.push(1); b.push(2) }
+fn main() { var c = C { a: [] }; two(mut c.m(), mut c.m()) }

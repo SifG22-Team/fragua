@@ -1,0 +1,3 @@
+// error: no se puede tocar «s» aquí: «v» (línea 3) lo está mirando y se usa más abajo
+fn eat(move s: String) {}
+fn main() { let s = "abc".to_string(); let v = s[1..]; eat(s); print(v) }

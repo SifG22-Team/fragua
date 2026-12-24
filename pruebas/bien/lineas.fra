@@ -1,0 +1,31 @@
+// Textos de varias líneas.
+struct P { x: int }
+fn page(name: str, n: int) -> String {
+    """
+    <p class="a">{{name}}</p>
+      <style>p { color: red } @media x { p { margin: 0 } }</style>
+    {{n + 1}} \n "" {{P { x: n }.x}} {{3.14159:.2}}
+
+    fin ñ
+    """
+}
+test "varias líneas" {
+    let p = page("Eva", 4)
+    assert(p == "<p class=\"a\">Eva</p>\n  <style>p {{ color: red }} @media x {{ p {{ margin: 0 }} }}</style>\n5 \\n \"\" 4 3.14\n\nfin ñ")
+    assert("""en una {{1 + 1}} "línea" {}""" == "en una 2 \"línea\" {{}}")
+    assert("""""" == "" && """
+        """ == "" && """
+
+        """ == "")
+    assert("""
+  a
+    b
+""" == "  a\n    b")
+    assert("""a
+    b""" == "a\n    b")
+    let k = """
+        x
+          y"""
+    assert(k == "x\n  y", k)
+}
+test "las líneas siguen contando bien" { assert(1 == 1) }

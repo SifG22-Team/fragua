@@ -1,0 +1,2 @@
+// error: no se puede tocar «o» aquí: «s» (línea 2) lo está mirando y se usa más abajo
+fn main() { var o = Some("a".to_string()); match mut o { Some(s) => { o = None; s.push_str("b") }, None => {} } }

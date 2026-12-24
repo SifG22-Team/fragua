@@ -1,0 +1,3 @@
+// error: todavía no se puede dar una función de Fragua a C
+extern fn a(f: fn(int) -> int)
+fn main() {  }

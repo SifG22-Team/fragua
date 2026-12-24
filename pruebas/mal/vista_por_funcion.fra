@@ -1,0 +1,11 @@
+// error: se usa después de que «s» desaparezca
+struct Holder { items: List<str> }
+fn keep(mut h: Holder, s: str) { h.items.push(s) }
+fn main() {
+    var h = Holder { items: [] }
+    {
+        let s = "hola".to_string()
+        keep(mut h, s)
+    }
+    print(h.items)
+}

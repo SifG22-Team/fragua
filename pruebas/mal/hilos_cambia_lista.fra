@@ -1,0 +1,6 @@
+// error: todos cambiarían «out»
+fn main() {
+    var out: List<int> = []
+    let l = par_range(10, |i| { out.push(i); i })
+    print("{out} {l}")
+}

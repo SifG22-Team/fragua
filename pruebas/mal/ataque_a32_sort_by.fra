@@ -1,0 +1,2 @@
+// error: no se puede cambiar «l» en mitad de una expresión que ya lo está usando
+fn main() { var l = [3, 1]; l.sort_by(|a, b| { l.clear(); a < b }) }

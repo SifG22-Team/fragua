@@ -1,0 +1,17 @@
+fn mitad(a: int, b: int) -> int requires a >= 0 && b >= a ensures result >= a && result <= b { a + (b - a) / 2 }
+fn acota(x: int, lo: int, hi: int) -> int requires lo <= hi ensures result >= lo && result <= hi { if x < lo { lo } else if x > hi { hi } else { x } }
+fn hueco(l: [int], i: int) -> int requires i >= 0 && i < l.len() { l[i] }
+fn usa_hueco(l: [int]) -> int { if l.len() > 2 { hueco(l, 2) } else { 0 } }
+fn cuadra(n: int) -> int requires n >= 0 && n < 1000 ensures result == n * n { n * n }
+fn usa_cuadra(n: int) -> int { if n > 0 && n < 900 { cuadra(n + 1) } else { 0 } }
+fn suma(n: int) -> int requires n >= 0 && n < 100000 ensures result == n * (n + 1) / 2 { var s = 0; for i in 1..=n { s += i }; s }
+fn pide(a: int, b: int) -> int requires b != 0 && a / b < 100 { 1 }
+fn usa_pide(b: int) -> int { if b > 0 { pide(50, b) } else { pide(5, 1) } }
+fn poco(x: int) -> int ensures result >= 0 && result < 8 { x & 7 }
+fn usa_poco(x: int) -> int { [1, 2, 3, 4, 5, 6, 7, 8][poco(x)] }
+fn absoluto(x: int) -> int requires x > -1000 ensures result >= 0 { if x < 0 { -x } else { x } }
+fn largo(l: [int], n: int) -> int requires n >= 0 ensures result <= n && result <= l.len() { min(l.len(), n) }
+fn usa_largo(l: [int], n: int) -> int { if n >= 0 { l[..largo(l, n)].len() } else { 0 } }
+fn escribe(mut l: [int], i: int) requires i >= 0 && i < l.len() ensures l.len() > i { l[i] = 3 }
+fn usa_escribe(mut l: [int]) { if l.len() > 0 { escribe(mut l, l.len() - 1) } }
+fn main() { print(usa_cuadra(3) + usa_pide(2) + usa_poco(9)) }

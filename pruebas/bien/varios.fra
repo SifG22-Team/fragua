@@ -1,0 +1,51 @@
+use partes/figuras
+fn spin() -> int { loop { return 7 } }
+fn drain(mut l: List<int>) { while l.len() > 0 { l.pop() } }
+test "otros archivos" { assert(Square { side: 5 }.area() == 25 && square(3) == 9 && circle_area(1.0) == PI) }
+test "funciones que empiezan por un bucle" {
+    var l = [1, 2, 3]
+    drain(mut l)
+    assert(l.is_empty() && spin() == 7)
+}
+enum Door { Open(String, int), Shut }
+impl Door { fn drop(mut self) { if let Open(path, _) = self { _ = append_file(path, "x") } } }
+fn code(move d: Door) -> int { match move d { Open(_, n) => n, Shut => 0 } }
+test "un enum con drop propio también lo ejecuta al desmontarlo" {
+    let path = "{env("TEMP").or("/tmp")}/fragua-puerta-{unix_ms()}-{ticks()}"
+    _ = write_file(path, "")
+    assert(code(Open(path.clone(), 4)) == 4 && code(Open(path.clone(), 1)) == 1 && code(Shut) == 0)
+    assert(read_file(path).or("") == "xx")
+    assert(remove_file(path).is_ok() && !exists(path))
+    assert(remove_file(path) == Err("{path}: no existe") || remove_file(path) == Err("{path}: not found"))
+}
+struct Tree { name: String, kids: List<Tree> }
+fn find(t: &Tree, w: str) -> Option<&Tree> {
+    if t.name == w { return Some(t) }
+    for k in t.kids { if let Some(x) = find(k, w) { return Some(x) } }
+    None
+}
+test "buscar en un árbol y devolver una vista" {
+    let t = Tree { name: "a", kids: [Tree { name: "b", kids: [Tree { name: "c", kids: [] }] }] }
+    assert(find(t, "c").unwrap().name == "c" && find(t, "z").is_none())
+}
+struct Walk { word: str, hits: List<int> }
+impl Walk {
+    fn tree(mut self, t: Tree) { let n = t.name.clone(); self.name(n); for k in t.kids { self.tree(k) } }
+    fn name(mut self, s: str) { if s == self.word { self.hits.push(1) } else if s.len() > 9 { self.name(s[1..]) } }
+}
+test "una recursiva no se queda con lo que solo mira" {
+    let t = Tree { name: "a", kids: [Tree { name: "b", kids: [] }, Tree { name: "a", kids: [] }] }
+    var w = Walk { word: "a", hits: [] }
+    w.tree(t)
+    assert(w.hits.len() == 2)
+}
+enum Peano { Zero, Next(Box<Peano>) }
+fn value(p: Peano) -> int { match p { Zero => 0, Next(q) => value(q) + 1 } }
+fn bump(mut n: int) { n += 1 }
+fn twice(n: int) -> int { n * 2 }
+test "una caja se presta como su contenido" {
+    assert(value(Next(Box.new(Next(Box.new(Zero))))) == 2)
+    var b = Box.new(5)
+    bump(mut b)
+    assert(twice(b) == 12)
+}

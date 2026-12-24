@@ -1,0 +1,26 @@
+// El servidor de la prueba `red`: enseña su puerto y contesta hasta que le piden /fin.
+use net
+
+fn main() -> Result<(), String> {
+    let given = args()
+    let folder = given[0]
+    var s = Server.open(0)?
+    print(s.port)
+    s.max_body = 20000000
+    loop {
+        var q = s.next()
+        if q.path == "/" { q.html("<h1>Hola ñ</h1>") }
+        else if q.path == "/eco" { let b = q.body.clone(); q.bytes(200, "application/octet-stream", b) }
+        else if q.path == "/param" { let t = "{q.method} {q.param("a")} {q.field("b")} {q.header("x-uno")}"; q.plain(t) }
+        else if q.path == "/grande" { q.bytes(200, "text/plain", [120 as u8; 3000000]) }
+        else if q.path == "/ir" { q.redirect("param?a=ido") }
+        else if q.path == "/vueltas" { q.redirect("/vueltas") }
+        else if q.path == "/fuera" { let to = q.param("a").or(""); q.redirect(to) }
+        else if q.path == "/nada" { }
+        else if q.path == "/cab" { q.set("X-Dos", "sí"); q.set("X-Mala", "a\r\nX-Colada: 1"); q.plain("ok") }
+        else if q.path == "/cabeceras" { let t = q.headers.map(|h| "{h.name}: {h.value}").join("\n"); q.plain(t) }
+        else if q.path == "/fin" { q.plain("adiós"); return Ok(()) }
+        else if q.path.starts_with("/web/") { q.file(folder) }
+        else { let t = "no está: {q.path}"; q.send(404, "text/plain; charset=utf-8", t) }
+    }
+}

@@ -1,0 +1,7 @@
+// error: «t» se destruye antes que «d», y el drop de «d» podría mirarlo: declara «t» primero
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn f(move d0: D) { var d = d0; let t = "a".to_string(); d.s = t }
+fn main() { f(D { s: "" }) }

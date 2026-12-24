@@ -1,0 +1,6 @@
+// error: todos cambiarían «n»
+fn main() {
+    var n = 0
+    print(par_range(3, |i| [1, 2].map(|x| { n += x; x }).sum()))
+    print(n)
+}

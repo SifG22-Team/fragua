@@ -1,0 +1,33 @@
+// Busca un texto en todos los archivos de una carpeta.
+//   fragua run ejemplos/buscar.fra "fn main" ejemplos
+struct Search { word: str, files: int, hits: int }
+impl Search {
+    fn folder(mut self, path: str) -> Result<(), String> {
+        for name in list_dir(path)? {
+            let full = "{path}/{name}"
+            if is_dir(full) { self.folder(full)? } else { self.file(full) }
+        }
+        Ok(())
+    }
+    // Lo que no se pueda leer como texto se salta.
+    fn file(mut self, path: str) {
+        let Ok(text) = read_file(path) else { return }
+        self.files += 1
+        var n = 0
+        for line in text.lines() {
+            n += 1
+            if line.contains(self.word) {
+                self.hits += 1
+                print("{path}:{n}: {line.trim()}")
+            }
+        }
+    }
+}
+fn main() -> Result<(), String> {
+    let a = args()
+    if a.len() != 2 { return Err("uso: buscar texto carpeta") }
+    var s = Search { word: a[0], files: 0, hits: 0 }
+    s.folder(a[1])?
+    eprint("{s.hits} en {s.files} archivos")
+    Ok(())
+}

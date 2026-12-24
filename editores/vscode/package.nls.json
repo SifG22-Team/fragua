@@ -1,0 +1,9 @@
+{
+  "description": "Errors, types, completion and proofs as you type, for the Fragua language",
+  "untrusted": "The code is checked and proved, but not executed.",
+  "run": "Run this program",
+  "test": "Run its tests",
+  "prove": "Prove its promises",
+  "restart": "Restart the server",
+  "path": "Path to the `fragua` compiler. If empty, the one on the PATH is used."
+}

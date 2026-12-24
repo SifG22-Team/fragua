@@ -1,0 +1,8 @@
+// error: no existe «nada»
+fn main() {
+    print("""
+        uno
+        dos
+        """)
+    print(nada)
+}

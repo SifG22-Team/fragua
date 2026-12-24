@@ -1,0 +1,29 @@
+namespace trees
+
+pub struct Tree { left: Option<Box<Tree>>, right: Option<Box<Tree>> }
+
+pub fn grow(d: i64) -> Tree {
+    if d == 0 { return Tree { left: .None, right: .None } }
+    Tree { left: .Some(Box.new(grow(d - 1))), right: .Some(Box.new(grow(d - 1))) }
+}
+
+pub fn count(t: Tree) -> i64 {
+    let n: i64 = 1
+    if t.left is .Some(l) { n += count(l.view()) }
+    if t.right is .Some(r) { n += count(r.view()) }
+    n
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let long = grow(17)
+    let d: i64 = 4
+    while d <= 16 {
+        let times: i64 = 1
+        for _ in 0..(20 - d).to_u64() { times *= 2 }
+        let n: i64 = 0
+        for _ in 0..times.to_u64() { n += count(grow(d)) }
+        std.sys.Stdio.write_out("$times $d $n\n")?
+        d += 4
+    }
+    std.sys.Stdio.write_out("${count(long)}\n")?
+}

@@ -1,0 +1,92 @@
+struct Item { name: String, score: int }
+fn slow(n: int) -> int { var s = 0; for i in 0..n % 50 { s += i * n % 7 }; s }
+
+test "par_map da lo mismo que map" {
+    var l: List<int> = []
+    for i in 0..20000 { l.push(i * 7919 % 10007) }
+    assert(l.par_map(slow) == l.map(slow))
+    let k = 3
+    let names = l.par_map(|x| "n{x + k}")
+    assert(names.len() == 20000 && names[5] == "n{l[5] + 3}")
+    assert(par_range(1000, |i| i * i).sum() == 332833500)
+    assert(par_range(0, |i| i).is_empty() && par_range(1, |i| i) == [0])
+    assert(l.par_filter(|x| x % 2 == 0) == l.filter(|x| x % 2 == 0))
+}
+test "par_each cambia cada elemento" {
+    var l: List<Item> = []
+    for i in 0..5000 { l.push(Item { name: "x{i}", score: i }) }
+    l.par_each(|it| { it.score *= 2; it.name.push('!') })
+    assert(l[4999] == Item { name: "x4999!", score: 9998 })
+    assert(l.map(|x| x.score).sum() == 24995000)
+}
+test "par_chunks reparte trozos" {
+    var l = [0; 1003]
+    l.par_chunks(100, |at, part| { for i in 0..part.len() { part[i] = at + i } })
+    for i in 0..1003 { assert(l[i] == i) }
+    var e: List<int> = []
+    e.par_chunks(10, |at, part| part[0] = 1)
+    assert(e.is_empty())
+}
+test "par_fold cuenta palabras" {
+    var words: List<String> = []
+    for i in 0..30000 { words.push("w{i * i % 97}") }
+    let counts = words.par_fold(|| Map<String, int>.new(), |m, w| m.entry(w, 0) += 1, |a, b| {
+        for (k, n) in b { a.entry(k, 0) += n }
+    })
+    var plain: Map<String, int> = Map.new()
+    for w in words { plain.entry(w, 0) += 1 }
+    assert(counts == plain && counts.len() == 49)
+    let none: List<int> = []
+    assert(none.par_fold(|| 5, |a, x| a += x, |a, b| a += b) == 5)
+}
+fn par_fib(n: int) -> int {
+    if n < 15 { return fib(n) }
+    let (a, b) = both(|| par_fib(n - 1), || par_fib(n - 2))
+    a + b
+}
+fn fib(n: int) -> int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+test "both dentro de both" {
+    assert(par_fib(24) == 46368)
+    var a = [3, 1, 2]
+    var b = ["z".to_string(), "y"]
+    both(|| a.sort(), || b.sort())
+    assert(a == [1, 2, 3] && b == ["y".to_string(), "z"])
+}
+test "par_sort en todos los tamaños" {
+    var r = Random.new(5)
+    for n in [0, 1, 2, 100, 4095, 4096, 4097, 10007, 50000] {
+        var l: List<int> = []
+        for _ in 0..n { l.push(r.range(-100000, 100000)) }
+        var a = l.clone()
+        var b = l.map(|x| "{x:07}")
+        l.sort()
+        a.par_sort()
+        assert(a == l)
+        a.par_sort_by(|x, y| x > y)
+        for i in 1..n { assert(a[i - 1] >= a[i]) }
+        var c = b.clone()
+        b.sort()
+        c.par_sort()
+        assert(b == c)
+    }
+}
+test "un orden absurdo no rompe la memoria tampoco en paralelo" {
+    var l = par_range(20000, |i| "s{i}")
+    l.par_sort_by(|a, b| a.len() * 7 % 3 <= b.len() % 4)
+    l.sort()
+    var want = par_range(20000, |i| "s{i}")
+    want.sort()
+    assert(l == want)
+}
+test "muchos trabajos seguidos y memoria que cambia de hilo" {
+    var total = 0
+    for k in 0..400 {
+        let l = par_range(200, |i| "texto {i} {k}")
+        total += l.par_map(|s| s.len()).sum()
+    }
+    assert(total > 0)
+    let grid = par_range(30, |i| par_range(30, |j| i * j).sum())
+    assert(grid.sum() == 435 * 435)
+}
+fn twice<T>(l: [T], f: par fn(T) -> T) -> List<T> { l.par_map(|x| f(f(x))) }
+test "pasar una par fn" { assert(twice([1, 2, 3], |x| x * 10) == [100, 200, 300]) }

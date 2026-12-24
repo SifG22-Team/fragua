@@ -1,0 +1,4 @@
+use formas
+struct Square { side: int }
+impl Square { fn area(self) -> int { square(self.side) } }
+fn square(n: int) -> int { n * n }

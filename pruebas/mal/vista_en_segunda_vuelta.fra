@@ -1,0 +1,11 @@
+// error: lo está mirando
+fn main() {
+    var buf = "x".to_string()
+    var seen: List<str> = []
+    for i in 0..3 {
+        buf.clear()
+        buf.push_str("{i}")
+        seen.push(buf)
+    }
+    print(seen)
+}

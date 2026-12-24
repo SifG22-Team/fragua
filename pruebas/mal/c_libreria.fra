@@ -1,0 +1,3 @@
+// error: «-Wl,x» no vale
+extern "-Wl,x" fn a()
+fn main() {  }

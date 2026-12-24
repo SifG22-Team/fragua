@@ -1,0 +1,29 @@
+struct Tree { left: Option<Box<Tree>>, right: Option<Box<Tree>> }
+fn build(d: int) -> Tree {
+    if d == 0 { return Tree { left: None, right: None } }
+    Tree { left: Some(Box.new(build(d - 1))), right: Some(Box.new(build(d - 1))) }
+}
+fn count(t: Tree) -> int {
+    var n = 1
+    if let Some(l) = t.left { n += count_box(l) }
+    if let Some(r) = t.right { n += count_box(r) }
+    n
+}
+fn main() {
+    let long = build(17)
+    var d = 4
+    while d <= 16 {
+        let times = 1 << (16 - d + 4)
+        var n = 0
+        for _ in 0..times { n += count(build(d)) }
+        print("{times} {d} {n}")
+        d += 4
+    }
+    print(count(long))
+}
+fn count_box(b: Box<Tree>) -> int {
+    var n = 1
+    if let Some(l) = b.left { n += count_box(l) }
+    if let Some(r) = b.right { n += count_box(r) }
+    n
+}

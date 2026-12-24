@@ -1,0 +1,2 @@
+// error: no se puede tocar «s» aquí: «t» (línea 2) lo está mirando y se usa más abajo
+fn main() { var s = "a b".to_string(); let t = s.split_once(" "); s.clear(); print(t) }

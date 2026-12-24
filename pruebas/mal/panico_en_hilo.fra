@@ -1,0 +1,5 @@
+// falla: posición 7 fuera
+fn main() {
+    let l = [1, 2, 3]
+    print(par_range(100000, |i| if i == 99999 { l[7] } else { i }).sum())
+}

@@ -1,0 +1,7 @@
+// error: «w» (línea 4) lo está mirando
+fn main() {
+    var s = "hola".to_string()
+    let w = s[..2]
+    s.push_str("mundo")
+    print(w)
+}

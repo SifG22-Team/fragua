@@ -1,0 +1,6 @@
+// error: se pasa para cambiarlo y a la vez se usa
+fn f(mut a: List<int>, b: List<int>) { a.push(b.len()) }
+fn main() {
+    var l = [1]
+    f(mut l, l)
+}

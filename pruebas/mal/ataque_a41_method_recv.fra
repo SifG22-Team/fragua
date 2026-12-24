@@ -1,0 +1,3 @@
+// error: no se puede cambiar «s» en mitad de una expresión que ya lo está usando
+fn cl(mut s: String) -> str { s.clear(); "a" }
+fn main() { var s = "a".to_string(); print(s[..1].contains(cl(mut s))) }

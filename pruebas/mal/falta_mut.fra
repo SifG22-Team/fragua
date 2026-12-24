@@ -1,0 +1,6 @@
+// error: escribe mut delante
+fn f(mut l: List<int>) { l.push(2) }
+fn main() {
+    var l = [1]
+    f(l)
+}

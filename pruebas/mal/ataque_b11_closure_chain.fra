@@ -1,0 +1,7 @@
+// error: no se puede tocar «own» aquí: «c» (línea 7) lo está mirando y se usa más abajo
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn call(f: fn()) { for _ in 0..4 { f() } }
+fn main() { var a = ""; var b = ""; var c = ""; var own = "xy".to_string(); call(|| { c = b; b = a; a = own[..] }); own.clear(); print(c) }

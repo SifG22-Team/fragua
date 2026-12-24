@@ -1,0 +1,23 @@
+// Conjunto de Mandelbrot repartido entre todos los núcleos.
+fn row(y: int, n: int) -> int {
+    var total = 0
+    for x in 0..n {
+        let cr = 2.0 * (x as f64) / (n as f64) - 1.5
+        let ci = 2.0 * (y as f64) / (n as f64) - 1.0
+        var a = 0.0
+        var b = 0.0
+        var i = 0
+        while i < 200 && a * a + b * b < 4.0 {
+            let t = a * a - b * b + cr
+            b = 2.0 * a * b + ci
+            a = t
+            i += 1
+        }
+        total += i
+    }
+    total
+}
+fn main() {
+    let n = 3000
+    print(par_range(n, |y| row(y, n)).sum())
+}

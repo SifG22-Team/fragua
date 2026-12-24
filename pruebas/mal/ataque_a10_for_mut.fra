@@ -1,0 +1,2 @@
+// error: no se puede tocar «l» mientras el bucle lo está recorriendo
+fn main() { var l = ["a".to_string()]; for mut s in l { l.clear(); s.push_str("b") } }

@@ -1,0 +1,9 @@
+{
+  "description": "Errores, tipos, completado y demostraciones mientras escribes, para el lenguaje Fragua",
+  "untrusted": "El código se comprueba y se demuestra, pero no se ejecuta.",
+  "run": "Ejecutar este programa",
+  "test": "Ejecutar sus pruebas",
+  "prove": "Demostrar sus promesas",
+  "restart": "Reiniciar el servidor",
+  "path": "Ruta del compilador `fragua`. Si está vacía, se usa el que haya en el PATH."
+}

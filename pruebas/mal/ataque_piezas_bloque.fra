@@ -1,0 +1,9 @@
+// error: se usa después de que «s» desaparezca
+fn main() {
+    var l: List<str> = []
+    {
+        let s = "un texto {l.len()} que se va"
+        l = s.words().to_list().filter(|w| w.len() > 1)
+    }
+    print(l)
+}

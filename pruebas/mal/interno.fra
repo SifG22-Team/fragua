@@ -1,0 +1,2 @@
+// error: no existe el tipo «ptr»
+fn main() { let x: ptr<int> = 0 }

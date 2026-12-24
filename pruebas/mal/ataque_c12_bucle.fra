@@ -1,0 +1,4 @@
+// error: no se puede tocar «l» mientras el bucle lo está recorriendo
+fn main() { var l = ["a".to_string()].to_list()
+ loop { for t in l { if t.len() > 0 { l.clear(); break } }
+ break } }

@@ -1,0 +1,6 @@
+// error: esto es una vista de «s», que desaparece aquí
+fn f() -> str {
+    let s = "hola".to_string()
+    s[..2]
+}
+fn main() { print(f()) }

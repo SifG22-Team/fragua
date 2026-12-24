@@ -1,0 +1,3 @@
+// falla: C no ha devuelto ningún texto
+extern fn getenv(t: str) -> String
+fn main() { print(getenv("FRAGUA_NO_EXISTE")) }

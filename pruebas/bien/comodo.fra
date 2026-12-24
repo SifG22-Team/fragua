@@ -1,0 +1,57 @@
+// Lo que el compilador pone solo para no estorbar.
+struct Parser { text: List<char>, pos: int }
+impl Parser {
+    // Lo que se copia sale de su Option sin pedirlo.
+    fn peek(self) -> Option<char> { self.text.get(self.pos) }
+    fn next(mut self) -> Option<char> {
+        let c = self.peek()
+        self.pos += 1
+        c
+    }
+}
+fn price(m: Map<String, float>, what: str) -> Result<float, String> { m.get(what).ok_or("no hay {what}") }
+fn biggest(l: [int]) -> Option<int> { l.max() }
+// El error fijo se convierte en String al subir.
+fn number(s: str) -> Result<int, String> {
+    let n = s.trim().to_int().ok_or("eso no es un número")?
+    Ok(n * 2)
+}
+fn name(l: [String], i: int) -> Result<String, String> { Ok(l.get(i).ok_or("falta el nombre")?.clone()) }
+
+test "copiar lo que hay dentro" {
+    var p = Parser { text: "añ".chars().to_list(), pos: 0 }
+    assert(p.next() == Some('a') && p.next() == Some('ñ') && p.next() == None)
+    var m: Map<String, float> = Map.new()
+    m.insert("pan", 1.5)
+    assert(price(m, "pan") == Ok(1.5) && price(m, "té") == Err("no hay té"))
+    assert(biggest([3, 9, 2]) == Some(9) && biggest([]) == None)
+    let o: Option<int> = [7].first()
+    assert(o == Some(7))
+}
+test "errores fijos" {
+    assert(number(" 21 ") == Ok(42) && number("x") == Err("eso no es un número"))
+    let l = ["Ana".to_string()]
+    assert(name(l, 0) == Ok("Ana".to_string()) && name(l, 1) == Err("falta el nombre"))
+}
+test "pasar a lista" {
+    assert("uno #dos #tres".words().to_list().filter(|w| w.starts_with("#")).len() == 2)
+    assert("a,b,,c".split(",").to_list() == ["a", "b", "", "c"] && "x\r\ny".lines().to_list() == ["x", "y"])
+    assert("".words().to_list().is_empty() && "".chars().to_list().is_empty())
+    let long = "uno dos tres".words().to_list().map(|w| w.to_upper())
+    assert(long.join("-") == "UNO-DOS-TRES")
+}
+// Lo filtrado mira al texto, no a la lista de la que sale.
+fn tags(s: str) -> List<str> { s.words().to_list().filter(|w| w.starts_with("#")).map(|w| w.cut(1, w.len())) }
+fn longest(l: [str]) -> str {
+    var best = ""
+    for w in l { if w.len() > best.len() { best = w } }
+    best
+}
+test "filtrar sin guardar la lista" {
+    let s = "pan #casa leche #compra"
+    assert(tags(s) == ["casa", "compra"] && longest(tags(s)) == "compra")
+    var words = s.words().to_list()
+    let top = longest(words)
+    words.clear()
+    assert(top == "leche" || top == "#compra")
+}

@@ -1,0 +1,2 @@
+// error: aquí no hace falta «iter»
+fn main() { print([1, 2].iter().map(|x| x * 2)) }

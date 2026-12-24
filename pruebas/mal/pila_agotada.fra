@@ -1,0 +1,4 @@
+// falla: demasiadas llamadas anidadas
+struct Node { next: Option<Box<Node>> }
+fn deep(n: int, s: String) -> int { let t = "{s}{n}"; let r = deep(n + 1, t[..1].to_string()); r + t.len() }
+fn main() { print(deep(0, "a")) }

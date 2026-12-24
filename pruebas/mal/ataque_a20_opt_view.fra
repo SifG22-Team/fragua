@@ -1,0 +1,6 @@
+// error: no se puede tocar «l» aquí: «f» (línea 6) lo está mirando y se usa más abajo
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn first(l: List<N>) -> Option<&N> { if l.is_empty() { None } else { Some(&l[0]) } }
+fn main() { var l = [N { name: "a", v: 1 }]; let f = first(l); l.clear(); print(f.unwrap().name) }

@@ -1,0 +1,4 @@
+// error: esto es una vista de «s», que desaparece aquí: usa .to_string() o .clone() para quedarte con una copia
+fn mk(f: fn() -> str) -> str { f() }
+fn g() -> str { let s = "a".to_string(); mk(|| s) }
+fn main() { print(g()) }

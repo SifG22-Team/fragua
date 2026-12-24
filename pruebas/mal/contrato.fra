@@ -1,0 +1,2 @@
+// falla: no se cumple lo que pide
+fn main() { print(2.pow(args().len() - 1)) }

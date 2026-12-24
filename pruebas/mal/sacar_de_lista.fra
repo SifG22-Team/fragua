@@ -1,0 +1,6 @@
+// error: usa .clone()
+fn main() {
+    let l = ["a".to_string()]
+    let s: String = l[0]
+    print(s)
+}

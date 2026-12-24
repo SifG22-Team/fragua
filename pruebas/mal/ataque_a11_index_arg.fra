@@ -1,0 +1,3 @@
+// error: «l» se pasa para cambiarlo y a la vez se usa en otro argumento
+fn f(mut l: List<String>, s: String) { l.clear(); print(s) }
+fn main() { var l = ["a".to_string()]; f(mut l, l[0]) }

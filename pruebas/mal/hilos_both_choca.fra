@@ -1,0 +1,6 @@
+// error: a la vez se usa en otro argumento
+fn main() {
+    var l = [1, 2]
+    let (a, b) = both(|| l.push(3), || l.len())
+    print("{l} {b}")
+}

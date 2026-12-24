@@ -1,0 +1,5 @@
+// error: le falta el caso Some(false)
+fn main() {
+    let o = Some(true)
+    match o { None => print("n"), Some(true) => print("t") }
+}

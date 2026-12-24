@@ -1,0 +1,7 @@
+// error: una vista («h») de «t» se usa después de que «t» desaparezca
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn f(mut h: H, o: Option<int>) { let t = "a".to_string(); h.s = t; let Some(x) = o else { return }; h.s = "" }
+fn main() { var h = H { s: "" }; f(mut h, None); print(h.s) }

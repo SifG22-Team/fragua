@@ -1,0 +1,3 @@
+// error: «f: par fn(...)»
+fn go(f: fn()) { both(|| f(), || f()) }
+fn main() { var n = 0; go(|| n += 1); print(n) }

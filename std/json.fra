@@ -1,0 +1,276 @@
+// JSON, el formato con el que se hablan casi todos los programas de internet.
+//
+//     use json
+//     fn main() -> Result<(), String> {
+//         let j = Json.parse("""{"name": "Ana", "tags": ["a", "b"]}""")?
+//         print(j.text("name"), j.text("tags.0"), j.int("age"))
+//     }
+
+enum Json { Null, Bool(bool), Int(int), Num(float), Text(String), Array(List<Json>), Object(List<(String, Json)>) }
+
+impl Json {
+    fn parse(t: str) -> Result<Json, String> {
+        var r = JsonReader { t: t, i: 0 }
+        match r.value(0) {
+            Ok(j) => {
+                r.space()
+                if r.i < t.len() { Err(r.fail()) } else { Ok(j) }
+            }
+            Err(_) => Err(r.fail())
+        }
+    }
+    fn object() -> Json { Object([]) }
+    fn array() -> Json { Array([]) }
+
+    // Lo que hay en esa ruta: "user.tags.0". La ruta vacía es él mismo.
+    fn find(self, path: str) -> Option<&Json> {
+        if path.is_empty() { return Some(self) }
+        let (first, rest) = path.split_once(".").or((path, ""))
+        match self {
+            Object(l) => match json_field(l, first) { Some(j) => j.find(rest), None => None }
+            Array(l) => match l.get(first.to_int().or(-1)) { Some(j) => j.find(rest), None => None }
+            _ => None
+        }
+    }
+    fn has(self, path: str) -> bool { self.find(path).is_some() }
+    // Si no está, o no es de esa clase: vacío, 0 o falso. Para distinguirlo está `find`.
+    fn text(self, path: str) -> str { match self.find(path) { Some(j) => match j { Text(t) => t, _ => "" }, None => "" } }
+    fn int(self, path: str) -> int {
+        match self.find(path) {
+            Some(j) => match j { Int(n) => n, Num(x) => if x.floor() == x && x.abs() < 9e15 { x as% int } else { 0 }, _ => 0 }
+            None => 0
+        }
+    }
+    fn num(self, path: str) -> float { match self.find(path) { Some(j) => match j { Int(n) => n as float, Num(x) => x, _ => 0.0 }, None => 0.0 } }
+    fn bool(self, path: str) -> bool { match self.find(path) { Some(j) => match j { Bool(b) => b, _ => false }, None => false } }
+    fn items(self, path: str) -> [Json] { match self.find(path) { Some(j) => match j { Array(l) => l, _ => [] }, None => [] } }
+
+    // Pone o cambia un campo. Si no era un objeto, pasa a serlo.
+    fn set(mut self, name: str, move value: Json) {
+        match mut self {
+            Object(l) => {
+                for mut f in l { if f.0 == name { f.1 = value; return } }
+                l.push((name.to_string(), value))
+            }
+            _ => { self = Object([(name.to_string(), value)].to_list()) }
+        }
+    }
+    // Añade uno al final. Si no era una lista, pasa a serlo.
+    fn push(mut self, move value: Json) {
+        match mut self {
+            Array(l) => l.push(value)
+            _ => { self = Array([value].to_list()) }
+        }
+    }
+    // `"{j}"` y `print(j)` escriben JSON.
+    fn show(self, mut out: String) {
+        match self {
+            Null => out.push_str("null")
+            Bool(b) => out.push_str("{b}")
+            Int(n) => out.push_str("{n}")
+            // Infinito y «no es un número» no existen en JSON.
+            Num(x) => if x - x == 0.0 { out.push_str("{x}") } else { out.push_str("null") }
+            Text(t) => json_quote(mut out, t)
+            Array(l) => {
+                out.push('[')
+                for i in 0..l.len() {
+                    if i > 0 { out.push(',') }
+                    l[i].show(mut out)
+                }
+                out.push(']')
+            }
+            Object(l) => {
+                out.push('{')
+                for i in 0..l.len() {
+                    if i > 0 { out.push(',') }
+                    json_quote(mut out, l[i].0)
+                    out.push(':')
+                    l[i].1.show(mut out)
+                }
+                out.push('}')
+            }
+        }
+    }
+}
+
+fn json_field(l: [(String, Json)], name: str) -> Option<&Json> {
+    for f in l { if f.0 == name { return Some(f.1) } }
+    None
+}
+fn json_space(b: u8) -> bool { b == ' ' || b == 10 || b == 13 || b == 9 }
+fn json_quote(mut out: String, t: str) {
+    out.push('"')
+    var from = 0
+    for i in 0..t.len() {
+        let b = t[i]
+        if b >= 32 && b != '"' && b != '\\' { continue }
+        out.push_str(t.cut(from, i))
+        from = i +% 1
+        match b {
+            10 => out.push_str("\\n")
+            13 => out.push_str("\\r")
+            9 => out.push_str("\\t")
+            '"' => out.push_str("\\\"")
+            '\\' => out.push_str("\\\\")
+            _ => {
+                let digits = "0123456789abcdef"
+                out.push_str("\\u00")
+                out.push(digits[(b >> 4) as int] as char)
+                out.push(digits[(b & 15) as int] as char)
+            }
+        }
+    }
+    out.push_str(t.cut(from, t.len()))
+    out.push('"')
+}
+
+// ---- leer ----
+
+struct JsonReader { t: str, i: int }
+impl JsonReader {
+    // El byte en el que va, o 0 si se ha acabado.
+    fn at(self) -> u8 { if self.i >= 0 && self.i < self.t.len() { self.t[self.i] } else { 0 } }
+    fn step(mut self) { self.i = self.i +% 1 }
+    fn space(mut self) { while json_space(self.at()) { self.step() } }
+    fn eat(mut self, b: u8) -> bool {
+        self.space()
+        if self.at() != b { return false }
+        self.step()
+        true
+    }
+    fn fail(self) -> String {
+        var (line, col) = (1, 1)
+        for i in 0..min(self.i, self.t.len()) {
+            if self.t[i] == 10 { line += 1; col = 1 } else if self.t[i] & 0xC0 != 0x80 { col += 1 }
+        }
+        if rt_spanish() != 0 { "JSON: algo no vale en la línea {line}, columna {col}" } else { "JSON: something is wrong at line {line}, column {col}" }
+    }
+    fn word(mut self, w: str, move j: Json) -> Result<Json, ()> {
+        for b in w.bytes() {
+            if self.at() != b { return Err(()) }
+            self.step()
+        }
+        Ok(j)
+    }
+    fn value(mut self, depth: int) -> Result<Json, ()> {
+        self.space()
+        // Más adentro no llega nada normal, y sin tope se acabaría la pila.
+        if depth > 500 { return Err(()) }
+        let b = self.at()
+        if b == '"' { return Ok(Text(self.string()?)) }
+        if b == '{' { return self.fields(depth) }
+        if b == '[' { return self.list(depth) }
+        if b == 't' { return self.word("true", Bool(true)) }
+        if b == 'f' { return self.word("false", Bool(false)) }
+        if b == 'n' { return self.word("null", Null) }
+        self.number()
+    }
+    fn list(mut self, depth: int) -> Result<Json, ()> {
+        var l: List<Json> = []
+        self.step()
+        if self.eat(']') { return Ok(Array(l)) }
+        var more = true
+        while more {
+            l.push(self.item(depth)?)
+            more = self.eat(',')
+        }
+        if self.eat(']') { Ok(Array(l)) } else { Err(()) }
+    }
+    fn item(mut self, depth: int) -> Result<Json, ()> { self.value(depth +% 1) }
+    fn fields(mut self, depth: int) -> Result<Json, ()> {
+        var l: List<(String, Json)> = []
+        self.step()
+        if self.eat('}') { return Ok(Object(l)) }
+        var more = true
+        while more {
+            l.push(self.field(depth)?)
+            more = self.eat(',')
+        }
+        if self.eat('}') { Ok(Object(l)) } else { Err(()) }
+    }
+    fn field(mut self, depth: int) -> Result<(String, Json), ()> {
+        self.space()
+        if self.at() != '"' { return Err(()) }
+        let name = self.string()?
+        if !self.eat(':') { return Err(()) }
+        Ok((name, self.item(depth)?))
+    }
+    fn digits(mut self) -> bool {
+        let start = self.i
+        while self.at().is_digit() { self.step() }
+        self.i > start
+    }
+    fn number(mut self) -> Result<Json, ()> {
+        let start = self.i
+        if self.at() == '-' { self.step() }
+        if self.at() == '0' { self.step() } else if !self.digits() { return Err(()) }
+        var whole = true
+        if self.at() == '.' {
+            whole = false
+            self.step()
+            if !self.digits() { return Err(()) }
+        }
+        if self.at() | 32 == 'e' {
+            whole = false
+            self.step()
+            if self.at() == '+' || self.at() == '-' { self.step() }
+            if !self.digits() { return Err(()) }
+        }
+        let t = self.t.cut(start, self.i)
+        if whole { if let Some(n) = t.to_int() { return Ok(Int(n)) } }
+        match t.to_f64() { Some(x) => if x - x == 0.0 { Ok(Num(x)) } else { Err(()) }, None => Err(()) }
+    }
+    fn string(mut self) -> Result<String, ()> {
+        var out = String.new()
+        self.step()
+        var from = self.i
+        loop {
+            let b = self.at()
+            // Aquí cae también el final: `at` da 0.
+            if b < 32 { return Err(()) }
+            if b != '"' && b != '\\' { self.step(); continue }
+            out.push_str(self.t.cut(from, self.i))
+            self.step()
+            if b == '"' { return Ok(out) }
+            let e = self.at()
+            self.step()
+            match e {
+                'n' => out.push('\n')
+                't' => out.push('\t')
+                'r' => out.push('\r')
+                'b' => out.push('\u{8}')
+                'f' => out.push('\u{c}')
+                '"' => out.push('"')
+                '\\' => out.push('\\')
+                '/' => out.push('/')
+                'u' => {
+                    var c = self.hex()?
+                    if c >= 0xD800 && c < 0xE000 {
+                        // Dos mitades de un solo carácter.
+                        if c >= 0xDC00 || self.at() != '\\' { return Err(()) }
+                        self.step()
+                        if self.at() != 'u' { return Err(()) }
+                        self.step()
+                        let low = self.hex()?
+                        if low < 0xDC00 || low >= 0xE000 { return Err(()) }
+                        c = 0x10000 + ((c & 0x3FF) << 10) + (low & 0x3FF)
+                    }
+                    out.push(c as% char)
+                }
+                _ => return Err(())
+            }
+            from = self.i
+        }
+    }
+    fn hex(mut self) -> Result<u32, ()> {
+        var v: u32 = 0
+        for _ in 0..4 {
+            let b = self.at()
+            let c = b | 32
+            let d = if b.is_digit() { b -% 48 } else if c >= 'a' && c <= 'f' { c -% 87 } else { return Err(()) }
+            v = (v << 4) | (d as u32)
+            self.step()
+        }
+        Ok(v)
+    }
+}

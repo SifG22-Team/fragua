@@ -1,0 +1,2 @@
+// error: una vista («m») de «s» se usa después de que «s» desaparezca
+fn main() { var m: Map<str, int> = Map.new(); { let s = "a".to_string(); m[s] = 1 }; print(m) }

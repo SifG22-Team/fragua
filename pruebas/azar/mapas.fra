@@ -1,0 +1,15 @@
+fn esta(m: Map<int, int>, k: int) -> int { if m.contains(k) { m[k] / 2 } else { 0 } }
+fn falta(m: Map<String, int>, k: str) -> int { if !m.contains(k) { return 0 }; m[k] / 2 }
+fn mete(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m[k] / 2 }
+fn quita(k: int, j: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m.insert(j, 2); m.remove(k); if m.contains(j) { m[j] } else { 0 } }
+fn copia(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); let n = m.clone(); m.clear(); n[k] / 2 }
+fn recorre(l: List<int>, s: List<int>) -> int { var m: Map<int, int> = Map.new(); for x in l { m.insert(x, 2) }; var t = 0; for x in s { if m.contains(x) { t = t +% m[x] } }; t }
+fn coge(m: Map<int, int>, k: int) -> int { match m.get(k) { Some(v) => v / 2 + m[k] / 2, None => 0 } }
+fn dos(m: Map<int, int>, a: int, b: int) -> int { if m.contains(a) && m.contains(b) { m[a] / 2 + m[b] / 2 } else { 0 } }
+fn conjunto(a: int, b: int) -> int { var s: Set<int> = Set.new(); s.add(a); if s.contains(b) { 1 } else { 2 } }
+fn prod(a: int, b: int) -> int { let x = max(0, min(a, 1000)); let y = max(-5, min(b, 1000)); x * y + x }
+fn trozo(l: [int], n: int) -> int { let k = min(max(n, 0), l.len()); l[..k].len() + l[k..].len() }
+fn centro(l: [int], n: int) -> int { if l.len() == 0 { return 0 }; l[max(0, min(n, l.len() - 1))] }
+fn area(w: int, h: int) -> int { if w < 0 || h < 0 || w > 4000 || h > 4000 { return 0 }; var t = 0; for y in 0..h { t = y * w + w }; t }
+fn entrada(l: List<int>) -> int { var m: Map<int, int> = Map.new(); for i in 0..l.len() { m.insert(i, l[i]) }; if l.len() > 0 && m.contains(0) { m[0] / 3 } else { 0 } }
+fn main() { print(esta(Map.new(), 1) + mete(2) + prod(3, 4) + centro([1], 9)) }

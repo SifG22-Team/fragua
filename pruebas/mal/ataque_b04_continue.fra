@@ -1,0 +1,6 @@
+// error: una vista («b») de «s» se usa después de que «s» desaparezca
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn main() { var b = ""; for i in 0..3 { print(b); let s = "{i}"; b = s; continue } }

@@ -1,0 +1,33 @@
+// Valores inventados para las pruebas con parámetros y para `fragua prove`.
+extern fn rt_limit()
+extern fn rt_case() -> int
+extern fn rt_ready()
+extern fn rt_replay() -> int
+extern fn rt_draw(lo: int, hi: int) -> int
+extern fn rt_more() -> int
+
+fn __any_int(lo: int, hi: int) -> int { rt_draw(lo, hi) }
+fn __any_u64() -> u64 { rt_draw(-9223372036854775807 - 1, 9223372036854775807) as% u64 }
+fn __any_bool() -> bool { rt_draw(0, 1) == 1 }
+fn __any_char() -> char {
+    // Casi siempre letras corrientes; a veces, de las que ocupan más de un byte.
+    let n = rt_draw(0, 40)
+    if n < 26 { return (97 + n) as u8 as char }
+    if n < 36 { return (48 + n - 26) as u8 as char }
+    [' ', 'ñ', '€', '😀', '\n'][n - 36]
+}
+fn __any_float() -> f64 {
+    let a = rt_draw(-9223372036854775807 - 1, 9223372036854775807) as f64
+    a / [1.0, 2.0, 10.0, 1000000.0][rt_draw(0, 3)]
+}
+fn __any_text() -> String {
+    var s = String.new()
+    while rt_more() == 1 { s.push(__any_char()) }
+    s
+}
+fn __any_list<T>(f: fn() -> T) -> List<T> {
+    var l: List<T> = []
+    while rt_more() == 1 { l.push(f()) }
+    l
+}
+fn __any_option<T>(f: fn() -> T) -> Option<T> { if rt_draw(0, 3) == 0 { None } else { Some(f()) } }

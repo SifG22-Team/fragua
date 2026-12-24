@@ -1,0 +1,5 @@
+// error: a la vez se usa en otro argumento
+fn main() {
+    var l = [1, 2, 3]
+    l.par_each(|x| x += l.len())
+}

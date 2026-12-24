@@ -1,0 +1,7 @@
+// error: no se puede tocar «s» aquí
+fn main() {
+    var s = "uno dos tres".to_string()
+    let l = s.split(" ").to_list().filter(|w| w.len() > 0).map(|w| w.trim())
+    s.push_str(" y otro que obliga a mudarse de sitio")
+    print(l)
+}

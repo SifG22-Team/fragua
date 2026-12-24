@@ -1,0 +1,19 @@
+// Suma y ordena por un campo listas de estructuras.
+struct Sale { price: int, shop: int, units: i32 }
+fn main() {
+    var r = Random.new(1)
+    var l: List<Sale> = []
+    for _ in 0..2000000 { l.push(Sale { price: r.range(0, 1000000), shop: r.range(0, 500), units: r.range(1, 20) as i32 }) }
+    l.sort_by_key(|s| s.price)
+    print("{l[0].price} {l[1000000].price} {l[1999999].price}")
+    let prices = l.map(|s| s.price)
+    var t = 0
+    for i in 0..200 { t += prices[i..].sum() % 1000 }
+    print(t)
+    var by: Map<int, int> = Map.new()
+    for s in l { by.entry(s.shop, 0) += s.price * s.units as int }
+    var top: List<(int, int)> = []
+    for (k, v) in by { top.push((v, k)) }
+    top.sort()
+    print("{top[0]} {top[499]}")
+}

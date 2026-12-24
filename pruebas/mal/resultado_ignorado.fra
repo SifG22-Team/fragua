@@ -1,0 +1,2 @@
+// error: aquí puede haber un error y nadie lo mira
+fn main() { write_file("x", "y") }

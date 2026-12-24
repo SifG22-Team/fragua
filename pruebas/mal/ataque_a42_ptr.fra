@@ -1,0 +1,2 @@
+// error: no existe la función «__null»
+fn main() { let p = __null<int>(); print(1) }

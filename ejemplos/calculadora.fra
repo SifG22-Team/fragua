@@ -1,0 +1,87 @@
+// Calculadora: analiza, muestra y evalúa expresiones.
+//   fragua run ejemplos/calculadora.fra "2 * (3 + 4) - 1/4"
+enum Expr {
+    Num(f64)
+    Neg(Box<Expr>)
+    Bin(char, Box<Expr>, Box<Expr>)
+}
+fn eval(e: Expr) -> Result<f64, String> {
+    Ok(match e {
+        Num(n) => n
+        Neg(a) => -eval(a)?
+        Bin(op, a, b) => {
+            let x = eval(a)?
+            let y = eval(b)?
+            match op {
+                '+' => x + y
+                '-' => x - y
+                '*' => x * y
+                _ => { if y == 0.0 { return Err("división entre cero") }; x / y }
+            }
+        }
+    })
+}
+struct Parser { text: str, pos: int }
+impl Parser {
+    fn peek(mut self) -> Option<byte> {
+        while self.pos < self.text.len() && self.text[self.pos] == ' ' { self.pos += 1 }
+        if self.pos < self.text.len() { Some(self.text[self.pos]) } else { None }
+    }
+    fn sum(mut self) -> Result<Expr, String> {
+        var left = self.product()?
+        while let Some(c) = self.peek() {
+            if c != '+' && c != '-' { break }
+            self.pos += 1
+            left = Bin(c as char, Box.new(left), Box.new(self.product()?))
+        }
+        Ok(left)
+    }
+    fn product(mut self) -> Result<Expr, String> {
+        var left = self.atom()?
+        while let Some(c) = self.peek() {
+            if c != '*' && c != '/' { break }
+            self.pos += 1
+            left = Bin(c as char, Box.new(left), Box.new(self.atom()?))
+        }
+        Ok(left)
+    }
+    fn atom(mut self) -> Result<Expr, String> {
+        match self.peek() {
+            Some('-') => { self.pos += 1; Ok(Neg(Box.new(self.atom()?))) }
+            Some('(') => {
+                self.pos += 1
+                let e = self.sum()?
+                if self.peek() != Some(')') { return Err("falta un )") }
+                self.pos += 1
+                Ok(e)
+            }
+            _ => {
+                let start = self.pos
+                while self.pos < self.text.len() && (self.text[self.pos].is_digit() || self.text[self.pos] == '.') { self.pos += 1 }
+                let word = self.text[start..self.pos]
+                Ok(Num(word.to_f64().ok_or("esperaba un número en la posición {start}")?))
+            }
+        }
+    }
+}
+fn calculate(text: str) -> Result<f64, String> {
+    var p = Parser { text, pos: 0 }
+    let e = p.sum()?
+    if p.peek().is_some() { return Err("sobra texto en la posición {p.pos}") }
+    eval(e)
+}
+fn main() -> Result<(), String> {
+    for a in args() { print(calculate(a)?) }
+    Ok(())
+}
+test "cuentas" {
+    assert(calculate("2 * (3 + 4) - 1/4") == Ok(13.75))
+    assert(calculate("--2 - -3") == Ok(5.0))
+    assert(calculate("8 / 4 / 2") == Ok(1.0))
+}
+test "errores" {
+    assert(calculate("1 / 0") == Err("división entre cero"))
+    assert(calculate("(1 + 2") == Err("falta un )"))
+    assert(calculate("1 + ") == Err("esperaba un número en la posición 4"))
+    assert(calculate("1 2") == Err("sobra texto en la posición 2"))
+}

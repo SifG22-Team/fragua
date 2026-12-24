@@ -1,0 +1,588 @@
+// Internet: pedir cosas a otros servidores y ser uno.
+//
+//     use net
+//     fn main() -> Result<(), String> {
+//         let r = Http.get("https://example.com")?
+//         print(r.status, r.text())
+//
+//         var s = Server.open(8080)?
+//         loop {
+//             let q = s.next()
+//             if q.path == "/" { q.html("<h1>Hola</h1>") } else { q.send(404, "text/plain", "No está") }
+//         }
+//     }
+
+extern "net.c" {
+    fn fi_error(spanish: int) -> String
+    fn fi_http(what: [u8], size: int, body: [u8], n: int, ms: int, max: int) -> int
+    fn fi_got(id: int, what: int) -> int
+    fn fi_copy(id: int, what: int, mut out: [u8], n: int)
+    fn fi_free(id: int)
+    fn fi_listen(port: int, everyone: int) -> int
+    fn fi_port(id: int) -> int
+    fn fi_accept(id: int) -> int
+    fn fi_answer(id: int, head: [u8], n: int, body: [u8], m: int, keep: int)
+    fn fi_note(id: int, p: [u8], n: int)
+    fn fi_take(id: int)
+    fn fi_drop(id: int)
+    fn fi_state(id: int, what: int) -> int
+    fn fi_wait(id: int, l: [int], n: int, mut ready: [u8], ms: int) -> int
+    fn fi_read(id: int, mut p: [u8], n: int, ms: int) -> int
+    fn fi_write(id: int, p: [u8], n: int, ms: int) -> int
+    fn fi_connect(host: [u8], size: int, port: int, ms: int) -> int
+}
+
+struct Header { name: String, value: String }
+
+// ---- pedir ----
+
+// Una petición a otro servidor. Para lo normal bastan `Http.get` y `Http.post`.
+struct Http {
+    method: String, url: String, headers: List<Header>, body: List<u8>,
+    // Cuánto puede estar callado el otro lado, en milésimas, y cuánto puede ocupar la respuesta.
+    wait: int, max: int,
+}
+struct Reply { status: int, url: String, headers: List<Header>, body: List<u8> }
+
+impl Http {
+    fn new(method: str, url: str) -> Http {
+        Http { method: method.to_string(), url: url.to_string(), headers: [], body: [], wait: 30000, max: 100000000 }
+    }
+    fn get(url: str) -> Result<Reply, String> { Http.new("GET", url).send() }
+    fn post(url: str, kind: str, body: str) -> Result<Reply, String> {
+        var h = Http.new("POST", url)
+        h.header("Content-Type", kind)
+        h.body = body.bytes().to_list()
+        h.send()
+    }
+    fn header(mut self, name: str, value: str) { self.headers.push(Header { name: name.to_string(), value: value.to_string() }) }
+    // La envía y espera la respuesta entera. Una respuesta como 404 no es un error: está en `status`.
+    fn send(self) -> Result<Reply, String> {
+        if !net_token(self.method) { return Err(net_say("ese método no es válido", "that method is not valid")) }
+        for h in self.headers {
+            if !net_token(h.name) || !net_clean(h.value) { return Err(net_say("esa cabecera no es válida", "that header is not valid")) }
+        }
+        var url = net_url(self.url)?
+        var method = self.method.to_upper()
+        var body: [u8] = self.body[..]
+        // Las contraseñas y galletas son para el servidor que has escrito tú, no para donde te mande.
+        var home = true
+        for _ in 0..10 {
+            var heads = String.new()
+            var named = false
+            for h in self.headers {
+                if !home && net_secret(h.name) { continue }
+                if body.is_empty() && !self.body.is_empty() && net_same(h.name, "Content-Type") { continue }
+                if net_same(h.name, "User-Agent") { named = true }
+                heads.push_str("{h.name}: {h.value}\r\n")
+            }
+            if !named { heads.push_str("User-Agent: http-client\r\n") }
+            let r = net_once(method, url, heads, body, self.wait, self.max)?
+            if r.status != 301 && r.status != 302 && r.status != 303 && r.status != 307 && r.status != 308 { return Ok(r) }
+            let to = match r.header("Location") { Some(l) => net_url(net_join(url, l))?, None => return Ok(r) }
+            if url.starts_with("https:") && !to.starts_with("https:") {
+                return Err(net_say("el servidor manda a una dirección sin cifrar: {to}", "the server redirects to an address without encryption: {to}"))
+            }
+            if net_origin(url) != net_origin(to) { home = false }
+            if r.status == 303 || (r.status < 303 && method == "POST") {
+                if method != "HEAD" { method = "GET".to_string() }
+                body = body[..0]
+            }
+            url = to
+        }
+        Err(net_say("el servidor da demasiadas vueltas", "the server redirects too many times"))
+    }
+}
+impl Reply {
+    // Si ha ido bien (de 200 a 299).
+    fn ok(self) -> bool { self.status >= 200 && self.status < 300 }
+    fn text(self) -> String { String.from_bytes(self.body) }
+    fn header(self, name: str) -> Option<str> { net_find(self.headers, name) }
+}
+
+fn net_once(method: str, url: str, heads: str, body: [u8], wait: int, max: int) -> Result<Reply, String> {
+    let what = "{method}\n{url}\n{heads}"
+    let id = fi_http(what.bytes(), what.len(), body, body.len(), net_in(wait, 1, 86400000), net_in(max, 0, 1 << 40))
+    if id == 0 { return Err("{url}: {fi_error(rt_spanish())}") }
+    let head = net_copy(id, 1)
+    let data = net_copy(id, 2)
+    let status = fi_got(id, 0)
+    fi_free(id)
+    var headers: List<Header> = []
+    let lines = String.from_bytes(head)
+    for l in lines.split("\r\n") {
+        if let Some((k, v)) = l.split_once(":") { headers.push(Header { name: k.trim().to_string(), value: v.trim().to_string() }) }
+    }
+    Ok(Reply { status: status, url: url.to_string(), headers: headers, body: data })
+}
+fn net_copy(id: int, what: int) -> List<u8> {
+    let n = fi_got(id, what)
+    var l = [0 as u8; max(n, 0)]
+    fi_copy(id, what, mut l, l.len())
+    l
+}
+fn net_in(v: int, lo: int, hi: int) -> int { if v < lo { lo } else if v > hi { hi } else { v } }
+fn net_say(es: str, en: str) -> String { if rt_spanish() != 0 { es.to_string() } else { en.to_string() } }
+
+// ---- direcciones ----
+
+// Deja una dirección lista para enviar: comprueba el principio y escribe lo raro como %XX.
+fn net_url(url: str) -> Result<String, String> {
+    let (kind, u) = url.trim().split_once("://").or(("", ""))
+    let safe = net_same(kind, "https")
+    if !safe && !net_same(kind, "http") {
+        return Err(net_say("{url}: la dirección tiene que empezar por https:// o http://", "{url}: the address must start with https:// or http://"))
+    }
+    var end = 0
+    while end < u.len() && u[end] != '/' && u[end] != '?' && u[end] != '#' { end += 1 }
+    let host = u[..end]
+    if host.is_empty() || host.contains("@") || !net_clean(host) || host.contains(" ") || host.contains("\\") {
+        return Err(net_say("{url}: ese servidor no es válido", "{url}: that server is not valid"))
+    }
+    var out = String.with_capacity(u.len() + 16)
+    out.push_str(if safe { "https://" } else { "http://" })
+    out.push_str(host)
+    if end == u.len() || u[end] != '/' { out.push('/') }
+    for i in end..u.len() {
+        let b = u[i]
+        if b == '#' { break }
+        if b <= 32 || b >= 127 || b == '{' || b == '}' || "\"<>\\^`|".bytes().contains(b) { net_hex(mut out, b) } else { out.push(b as char) }
+    }
+    Ok(out)
+}
+fn net_hex(mut out: String, b: u8) {
+    let digits = "0123456789ABCDEF"
+    out.push('%')
+    out.push(digits[(b >> 4) as int] as char)
+    out.push(digits[(b & 15) as int] as char)
+}
+// «https://sitio:puerto», sin lo de detrás.
+fn net_origin(url: str) -> String {
+    let start = match url.find("://") { Some(i) => i + 3, None => 0 }
+    let rest = url[start..]
+    url[..start + rest.find("/").or(rest.len())].to_lower()
+}
+// A dónde lleva `to` si lo dice la página `from`.
+fn net_join(from: str, to: str) -> String {
+    let t = to.trim()
+    let low = t.to_lower()
+    if low.starts_with("http://") || low.starts_with("https://") { return t.to_string() }
+    let base = net_origin(from)
+    if t.starts_with("//") { return "{base.split_once(":").map(|p| p.0).or("https")}:{t}" }
+    if t.starts_with("/") { return "{base}{t}" }
+    let page = from.split_once("?").map(|p| p.0).or(from)
+    if t.starts_with("?") { return "{page}{t}" }
+    var cut = page.len()
+    while cut > 0 && page[cut - 1] != '/' { cut -= 1 }
+    if cut <= base.len() { "{base}/{t}" } else { "{page[..cut]}{t}" }
+}
+// Para meter un texto cualquiera en una dirección: "a b&c" -> "a%20b%26c".
+fn url_encode(t: str) -> String {
+    var out = String.with_capacity(t.len())
+    for b in t.bytes() {
+        if b.is_letter() || b.is_digit() || b == '-' || b == '_' || b == '.' || b == '~' { out.push(b as char) } else { net_hex(mut out, b) }
+    }
+    out
+}
+// Lo contrario. None si algún % no va seguido de dos cifras. `plus`: el + es un espacio.
+fn url_decode(t: str, plus: bool) -> Option<String> {
+    var out: List<u8> = List.with_capacity(t.len())
+    var i = 0
+    while i < t.len() {
+        let b = t[i]
+        if b == '%' {
+            if i + 2 >= t.len() { return None }
+            let (h, l) = (net_digit(t[i + 1])?, net_digit(t[i + 2])?)
+            out.push(h * 16 + l)
+            i += 3
+        } else {
+            out.push(if plus && b == '+' { 32 } else { b })
+            i += 1
+        }
+    }
+    Some(String.from_bytes(out))
+}
+fn net_digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { return Some(b - 48) }
+    let c = b | 32
+    if c >= 'a' && c <= 'f' { Some(c - 87) } else { None }
+}
+
+// ---- cabeceras ----
+
+fn net_same(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let (x, y) = (a[i], b[i])
+        if x != y && !((x | 32) == (y | 32) && x.is_letter()) { return false }
+    }
+    true
+}
+fn net_find(l: [Header], name: str) -> Option<str> {
+    for h in l { if net_same(h.name, name) { return Some(h.value) } }
+    None
+}
+fn net_secret(name: str) -> bool { net_same(name, "Authorization") || net_same(name, "Cookie") || net_same(name, "Proxy-Authorization") }
+// Un nombre de método o de cabecera.
+fn net_token(t: str) -> bool {
+    if t.is_empty() { return false }
+    for b in t.bytes() {
+        if !(b.is_letter() || b.is_digit() || "!#$%&'*+-.^_`|~".bytes().contains(b)) { return false }
+    }
+    true
+}
+// Sin caracteres de control: con un salto de línea se colaría otra cabecera.
+fn net_clean(t: str) -> bool {
+    for b in t.bytes() { if (b < 32 && b != 9) || b == 127 { return false } }
+    true
+}
+
+// ---- ser un servidor ----
+
+struct Request {
+    method: String,
+    // Lo que piden, ya sin %XX: "/fotos/verano 1.jpg". Nunca lleva «..» ni «\».
+    path: String,
+    // Lo de detrás de «?», tal cual. Para leerlo, `param`.
+    query: String,
+    headers: List<Header>, body: List<u8>,
+    more: String, id: int, keep: bool,
+}
+// Lo que hay en los bytes que ha enviado alguien.
+enum NetStep {
+    // Falta: no merece la pena mirar otra vez hasta tener tantos. ¿Espera a que le digan que siga?
+    NetMore(int, bool),
+    // No vale: se contesta con este número y se cierra.
+    NetBad(int),
+    // Una petición y cuántos bytes ocupa.
+    NetDone(Request, int),
+}
+
+// Dónde acaban las cabeceras (detrás de la línea vacía), o -1. No admite caracteres de control: -2.
+fn net_head_end(d: [u8]) -> int
+    ensures result <= d.len()
+{
+    var i = 0
+    while i < d.len() {
+        let b = d[i]
+        if b == 13 {
+            if i + 1 < d.len() && d[i + 1] != 10 { return -2 }
+            if i + 3 < d.len() && d[i + 2] == 13 && d[i + 3] == 10 { return i + 4 }
+        } else if b == 10 {
+            if i == 0 || d[i - 1] != 13 { return -2 }
+        } else if (b < 32 && b != 9) || b == 127 { return -2 }
+        i += 1
+    }
+    -1
+}
+// La primera línea: «GET /ruta?consulta HTTP/1.1». Si no vale, el número con el que se contesta.
+fn net_first(line: str) -> Result<Request, int> {
+    var parts = line.split(" ")
+    let (method, target, version) = (parts.next().or(""), parts.next().or(""), parts.next().or(""))
+    if parts.next().is_some() || !net_token(method) { return Err(400) }
+    if version != "HTTP/1.1" && version != "HTTP/1.0" { return Err(505) }
+    if !target.starts_with("/") { return Err(400) }
+    let (raw, query) = target.split_once("?").or((target, ""))
+    let path = net_path(raw).ok_or(400)?
+    Ok(Request {
+        method: method.to_string(), path: path, query: query.to_string(), headers: [], body: [],
+        more: String.new(), id: 0, keep: version == "HTTP/1.1",
+    })
+}
+fn net_path(raw: str) -> Option<String> {
+    let path = url_decode(raw, false)?
+    if !net_clean(path) || path.contains("\\") { return None }
+    for p in path.split("/") { if p == ".." || p == "." { return None } }
+    Some(path)
+}
+// Una cabecera: «Nombre: valor».
+fn net_header(line: str) -> Result<Header, int> {
+    let (k, v) = line.split_once(":").ok_or(400)?
+    // Los trozos («chunked») no los envía ningún navegador, y mal leídos son un agujero.
+    if !net_token(k) { Err(400) } else if net_same(k, "Transfer-Encoding") { Err(501) }
+    else { Ok(Header { name: k.to_string(), value: v.trim().to_string() }) }
+}
+// Cuánto ocupa el cuerpo: si lo dicen dos veces, tienen que coincidir.
+fn net_length(headers: [Header], limit: int) -> Result<int, int> {
+    var length = 0
+    var said = ""
+    for h in headers {
+        if !net_same(h.name, "Content-Length") { continue }
+        if h.value.is_empty() || !h.value.bytes().all(|b| b.is_digit()) || (!said.is_empty() && said != h.value) { return Err(400) }
+        said = h.value
+        length = h.value.to_int().or(limit +% 1)
+    }
+    if length < 0 || length > limit { Err(413) } else { Ok(length) }
+}
+fn net_head(text: str) -> Result<Request, int> {
+    var lines = text.split("\r\n")
+    var q = net_first(lines.next().or(""))?
+    for l in lines {
+        if q.headers.len() >= 100 { return Err(431) }
+        q.headers.push(net_header(l)?)
+    }
+    let hosts = q.headers.count(|h| net_same(h.name, "Host"))
+    if hosts > 1 || (hosts == 0 && q.keep) { return Err(400) }
+    if q.header("Connection").or("").to_lower().contains("close") { q.keep = false }
+    Ok(q)
+}
+fn net_parse(d: [u8], max_body: int) -> NetStep {
+    let limit = 32768
+    let end = net_head_end(d[..min(d.len(), limit)])
+    if end == -2 { return NetBad(400) }
+    if end < 4 { return if d.len() >= limit { NetBad(431) } else { NetMore(d.len() +% 1, false) } }
+    var q = match net_head(String.from_bytes(d[..end - 4])) { Ok(q) => q, Err(n) => return NetBad(n) }
+    let length = match net_length(q.headers, net_in(max_body, 0, 1 << 40)) { Ok(n) => n, Err(n) => return NetBad(n) }
+    let all = end +% length
+    if all < end || all > d.len() { return NetMore(all, net_same(q.header("Expect").or(""), "100-continue")) }
+    q.body = d[end..all].to_list()
+    NetDone(q, all)
+}
+
+fn net_reason(status: int) -> str {
+    match status {
+        200 => "OK", 201 => "Created", 204 => "No Content", 301 => "Moved Permanently", 302 => "Found",
+        303 => "See Other", 304 => "Not Modified", 307 => "Temporary Redirect", 308 => "Permanent Redirect",
+        400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed",
+        408 => "Request Timeout", 409 => "Conflict", 413 => "Content Too Large", 422 => "Unprocessable Content",
+        429 => "Too Many Requests", 431 => "Request Header Fields Too Large", 500 => "Internal Server Error",
+        501 => "Not Implemented", 503 => "Service Unavailable", 505 => "HTTP Version Not Supported", _ => "Status",
+    }
+}
+fn net_answer(id: int, status: int, kind: str, more: str, body: [u8], keep: bool, only_head: bool) {
+    let s = net_in(status, 200, 599)
+    var h = "HTTP/1.1 {s} {net_reason(s)}\r\n"
+    // Con estos dos no puede haber nada detrás.
+    let empty = s == 204 || s == 304
+    if !empty { h.push_str("Content-Type: {if net_clean(kind) { kind } else { "text/plain" }}\r\nContent-Length: {body.len()}\r\nX-Content-Type-Options: nosniff\r\n") }
+    if !keep { h.push_str("Connection: close\r\n") }
+    h.push_str(more)
+    h.push_str("\r\n")
+    let b = body[..if empty || only_head { 0 } else { body.len() }]
+    fi_answer(id, h.bytes(), h.len(), b, b.len(), if keep { 1 } else { 0 })
+}
+
+impl Request {
+    fn header(self, name: str) -> Option<str> { net_find(self.headers, name) }
+    fn text(self) -> String { String.from_bytes(self.body) }
+    // El valor de `name` en «?name=valor&…».
+    fn param(self, name: str) -> Option<String> { net_param(self.query, name) }
+    // Lo mismo en un formulario enviado con POST.
+    fn field(self, name: str) -> Option<String> { net_param(self.text(), name) }
+
+    // Añade una cabecera a la respuesta. Va antes de contestar.
+    fn set(mut self, name: str, value: str) {
+        if net_token(name) && net_clean(value) { self.more.push_str("{name}: {value}\r\n") }
+    }
+    // Contestar gasta la petición: hacerlo dos veces no compila, y si no lo haces sale un error 500.
+    fn send(move self, status: int, kind: str, body: str) { self.bytes(status, kind, body.bytes()) }
+    fn bytes(move self, status: int, kind: str, body: [u8]) {
+        if self.id != 0 { net_answer(self.id, status, kind, self.more, body, self.keep, self.method == "HEAD") }
+    }
+    fn plain(move self, body: str) { self.send(200, "text/plain; charset=utf-8", body) }
+    fn html(move self, body: str) { self.send(200, "text/html; charset=utf-8", body) }
+    fn json(move self, body: str) { self.send(200, "application/json", body) }
+    fn redirect(move self, to: str) {
+        var q = self
+        q.set("Location", to)
+        q.send(303, "text/plain; charset=utf-8", "")
+    }
+    // Contesta con el archivo de esa carpeta que piden, o con un 404.
+    fn file(move self, folder: str) {
+        let name = if self.path.ends_with("/") { "{self.path}index.html" } else { self.path.clone() }
+        // Ni ocultos ni nombres que en Windows son otra cosa («con», «a.txt:b»).
+        var good = !name.contains(":")
+        for p in name.split("/") { if p.starts_with(".") || p.ends_with(".") || p.ends_with(" ") || net_device(p) { good = false } }
+        let full = "{folder}{name}"
+        if good && exists(full) && !is_dir(full) {
+            if let Ok(b) = read_bytes(full) { self.bytes(200, net_kind(name), b); return }
+        }
+        self.send(404, "text/plain; charset=utf-8", "404")
+    }
+    fn drop(mut self) {
+        if self.id == 0 { return }
+        if fi_state(self.id, 0) != 0 { net_answer(self.id, 500, "text/plain", "", "500".bytes(), self.keep, self.method == "HEAD") }
+        fi_drop(self.id)
+    }
+}
+fn net_param(t: str, name: str) -> Option<String> {
+    for p in t.split("&") {
+        let (k, v) = p.split_once("=").or((p, ""))
+        if let Some(d) = url_decode(k, true) { if d == name { return url_decode(v, true) } }
+    }
+    None
+}
+fn net_device(p: str) -> bool {
+    let n = p.split_once(".").map(|x| x.0).or(p).trim().to_lower()
+    if n == "con" || n == "nul" || n == "aux" || n == "prn" || n == "conin$" || n == "conout$" { return true }
+    n.len() >= 4 && (n.starts_with("com") || n.starts_with("lpt"))  && n.len() <= 5
+}
+fn net_kind(name: str) -> String {
+    let n = name.to_lower()
+    let known = [
+        (".html", "text/html; charset=utf-8"), (".css", "text/css; charset=utf-8"), (".js", "text/javascript; charset=utf-8"),
+        (".json", "application/json"), (".txt", "text/plain; charset=utf-8"), (".md", "text/plain; charset=utf-8"),
+        (".svg", "image/svg+xml"), (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"),
+        (".webp", "image/webp"), (".gif", "image/gif"), (".ico", "image/x-icon"), (".woff2", "font/woff2"),
+        (".wasm", "application/wasm"), (".pdf", "application/pdf"), (".mp3", "audio/mpeg"), (".mp4", "video/mp4"),
+    ]
+    for (end, kind) in known { if n.ends_with(end) { return kind.to_string() } }
+    "application/octet-stream".to_string()
+}
+
+// Alguien conectado. `need`: con cuántos bytes merece la pena mirar lo que ha enviado.
+struct NetClient { id: int, data: List<u8>, need: int, since: int, told: bool }
+impl NetClient {
+    fn drop(mut self) { if self.id != 0 { fi_drop(self.id) } }
+}
+struct Server {
+    port: int,
+    // Lo más que puede ocupar lo que envíen, en bytes, y cuántos puede haber conectados a la vez.
+    max_body: int, max_clients: int,
+    id: int, clients: List<NetClient>, turn: int,
+}
+impl Server {
+    // Solo para este ordenador. Con el puerto 0, el que esté libre (queda en `port`).
+    fn open(port: int) -> Result<Server, String> { net_server(port, 0) }
+    // Para cualquiera que llegue a este ordenador por la red.
+    fn public(port: int) -> Result<Server, String> { net_server(port, 1) }
+    // Espera a la siguiente petición.
+    fn next(mut self) -> Request {
+        loop { if let Some(q) = self.tick(3600000) { return q } }
+    }
+    // Lo mismo sin esperar más de `ms` milésimas.
+    fn tick(mut self, ms: int) -> Option<Request> {
+        let start = net_now()
+        loop {
+            if let Some(q) = self.ready() { return Some(q) }
+            let left = net_in(ms, 0, 86400000) -% (net_now() -% start)
+            self.sweep()
+            var ids: List<int> = List.with_capacity(self.clients.len())
+            for c in self.clients { ids.push(c.id) }
+            var ready = [0 as u8; ids.len()]
+            // Al menos una vez por segundo se mira a quién se le ha acabado el tiempo.
+            let come = fi_wait(self.id, ids, ids.len(), mut ready, net_in(left, 0, 1000))
+            var buf = [0 as u8; 16384]
+            var i = 0
+            for mut c in self.clients {
+                if i < ready.len() {
+                    if ready[i] == 1 { net_read(mut c, mut buf) }
+                    if ready[i] == 2 { c.since = net_now() }
+                }
+                i += 1
+            }
+            if come != 0 { self.accept() }
+            if left <= 0 { return self.ready() }
+        }
+    }
+    fn accept(mut self) {
+        for _ in 0..64 {
+            let id = fi_accept(self.id)
+            if id == 0 { return }
+            // Lleno: se va quien más tiempo lleva sin pedir nada.
+            if self.clients.len() >= max(self.max_clients, 1) {
+                var old = 0
+                for i in 1..self.clients.len() { if self.clients[i].since < self.clients[old].since { old = i } }
+                _ = self.clients.swap_remove(old)
+            }
+            self.clients.push(NetClient { id: id, data: [], need: 1, since: net_now(), told: false })
+        }
+    }
+    // La siguiente petición completa, por turnos: nadie se cuela por enviar muchas seguidas.
+    fn ready(mut self) -> Option<Request> {
+        let n = self.clients.len()
+        for k in 0..n {
+            let i = (self.turn +% k) % n
+            if i < 0 || i >= self.clients.len() { continue }
+            if let Some(q) = net_look(mut self.clients[i], self.max_body) {
+                self.turn = i +% 1
+                return Some(q)
+            }
+        }
+        None
+    }
+    // Se despide de los que han cerrado y de los que tardan demasiado.
+    fn sweep(mut self) {
+        let now = net_now()
+        self.clients.retain(|c| {
+            let quiet = now -% c.since
+            if fi_state(c.id, 0) != 0 { true }
+            else if fi_state(c.id, 2) != 0 { false }
+            // Cerrándose: un momento para que lea lo último.
+            else if fi_state(c.id, 3) != 0 && fi_state(c.id, 1) == 0 { quiet < 2000 }
+            else if c.data.is_empty() || fi_state(c.id, 1) != 0 { quiet < 60000 }
+            // A medio enviar: diez segundos, más uno por cada 10 KB que falten por llegar.
+            else { quiet < 10000 +% c.need / 10 }
+        })
+    }
+    fn drop(mut self) { fi_drop(self.id) }
+}
+fn net_server(port: int, everyone: int) -> Result<Server, String> {
+    if port < 0 || port > 65535 { return Err(net_say("el puerto va de 0 a 65535", "a port goes from 0 to 65535")) }
+    let id = fi_listen(port, everyone)
+    if id == 0 { return Err(fi_error(rt_spanish())) }
+    Ok(Server { port: fi_port(id), max_body: 10000000, max_clients: 1000, id: id, clients: [], turn: 0 })
+}
+// La petición completa que tenga ese, si la tiene.
+fn net_look(mut c: NetClient, max_body: int) -> Option<Request> {
+    if c.data.len() < c.need || fi_state(c.id, 0) != 0 || fi_state(c.id, 1) != 0 || fi_state(c.id, 3) != 0 { return None }
+    match net_parse(c.data, max_body) {
+        NetMore(need, wait) => {
+            c.need = need
+            if wait && !c.told {
+                c.told = true
+                let go = "HTTP/1.1 100 Continue\r\n\r\n"
+                fi_note(c.id, go.bytes(), go.len())
+            }
+            None
+        }
+        NetBad(status) => {
+            c.data.clear()
+            c.since = net_now()
+            net_answer(c.id, status, "text/plain", "", "{status} {net_reason(status)}".bytes(), false, false)
+            None
+        }
+        NetDone(q, used) => {
+            let rest = c.data[net_in(used, 0, c.data.len())..].to_list()
+            c.data = rest
+            c.need = 1
+            c.told = false
+            c.since = net_now()
+            fi_take(c.id)
+            var q = q
+            q.id = c.id
+            Some(q)
+        }
+    }
+}
+fn net_read(mut c: NetClient, mut buf: [u8]) {
+    let n = net_in(fi_read(c.id, mut buf, buf.len(), 0), 0, buf.len())
+    if n == 0 || fi_state(c.id, 3) != 0 { return }
+    if c.data.is_empty() { c.since = net_now() }
+    c.data.extend(buf[..n])
+}
+fn net_now() -> int { ticks() / 1000000 }
+
+// ---- una conexión a pelo, para otros protocolos ----
+
+struct Conn { id: int, wait: int }
+impl Conn {
+    fn open(host: str, port: int) -> Result<Conn, String> {
+        if port < 1 || port > 65535 { return Err(net_say("el puerto va de 1 a 65535", "a port goes from 1 to 65535")) }
+        let id = fi_connect(host.bytes(), host.len(), port, 10000)
+        if id == 0 { return Err("{host}:{port}: {fi_error(rt_spanish())}") }
+        Ok(Conn { id: id, wait: 30000 })
+    }
+    fn send(mut self, data: [u8]) -> Result<(), String> {
+        if fi_write(self.id, data, data.len(), net_in(self.wait, 1, 86400000)) == 0 { Err(fi_error(rt_spanish())) } else { Ok(()) }
+    }
+    // Lo que haya llegado. Una lista vacía: no queda nada porque el otro lado ha terminado.
+    fn read(mut self) -> Result<List<u8>, String> {
+        var buf = [0 as u8; 65536]
+        let n = fi_read(self.id, mut buf, buf.len(), net_in(self.wait, 1, 86400000))
+        if n == 0 { return Err(net_say("el otro lado tarda demasiado", "the other side takes too long")) }
+        buf.truncate(max(n, 0))
+        Ok(buf)
+    }
+    fn drop(mut self) { fi_drop(self.id) }
+}

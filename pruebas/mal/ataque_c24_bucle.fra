@@ -1,0 +1,10 @@
+// error: esto es una vista de «m», que desaparece aquí: usa .to_string() o .clone() para quedarte con una copia
+struct N { s: str }
+fn first(l: [String]) -> str { if l.len() > 0 { l[0] } else { "" } }
+fn mk() -> List<String> { ["aaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()].to_list() }
+fn main() { var l = mk()
+ var v: str = ""
+ var n = N { s: "" }
+ var vs: List<str> = []
+ var o: Option<str> = None
+ v = { let m = mk(); first(m) }; print(v) }

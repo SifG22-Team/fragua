@@ -1,0 +1,4 @@
+// trampa: f g main
+fn f(x: int) -> int ensures result > 3 { x & 7 }
+fn g(x: int) -> int { f(x) }
+fn main() { print(g(1)) }

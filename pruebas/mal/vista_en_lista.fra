@@ -1,0 +1,9 @@
+// error: se usa después de que «s» desaparezca
+fn main() {
+    var l: List<str> = []
+    for i in 0..3 {
+        let s = "n{i}"
+        l.push(s)
+    }
+    print(l)
+}

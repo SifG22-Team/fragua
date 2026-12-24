@@ -1,0 +1,2 @@
+// error: pero una lista sí: .to_list().filter(...)
+fn main() { print("a b".words().filter(|w| w.len() > 0)) }

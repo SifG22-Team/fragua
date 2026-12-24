@@ -1,0 +1,4 @@
+// error: no se puede tocar «l» mientras el bucle lo está recorriendo
+fn main() { var l = ["a".to_string()].to_list()
+ for t in l { for i in 0..2 { for u in l { print(u) }
+ l.push("x".to_string()) } } }

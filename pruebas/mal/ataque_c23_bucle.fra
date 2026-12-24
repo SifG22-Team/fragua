@@ -1,0 +1,10 @@
+// error: una vista («v») de «m» se usa después de que «m» desaparezca
+struct N { s: str }
+fn first(l: [String]) -> str { if l.len() > 0 { l[0] } else { "" } }
+fn mk() -> List<String> { ["aaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()].to_list() }
+fn main() { var l = mk()
+ var v: str = ""
+ var n = N { s: "" }
+ var vs: List<str> = []
+ var o: Option<str> = None
+ for i in 0..3 { let m = mk(); v = first(m) }; print(v) }

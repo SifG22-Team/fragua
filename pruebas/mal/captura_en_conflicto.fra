@@ -1,0 +1,5 @@
+// error: en mitad de una expresión que ya lo está usando
+fn main() {
+    var l = [1, 2]
+    l.each(|x| l.push(x))
+}

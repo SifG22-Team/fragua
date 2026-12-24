@@ -1,0 +1,6 @@
+// falla: no cabe en la memoria
+fn main() {
+    var l: List<int> = List.with_capacity(2305843009213693953)
+    l.push(1)
+    print(l)
+}

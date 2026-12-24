@@ -1,0 +1,3 @@
+// error: «s» ya no está: se movió en la línea 3. Si necesitas las dos, usa s.clone() allí
+fn eat(move s: String) {}
+fn main() { let s = "a".to_string(); if args().len() == 0 { eat(s) }; print(s) }

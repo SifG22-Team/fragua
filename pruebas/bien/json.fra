@@ -1,0 +1,47 @@
+use json
+
+fn back(t: str) -> String { match Json.parse(t) { Ok(j) => "{j}", Err(e) => e } }
+
+test "leer" {
+    let j = Json.parse("""
+        {"user": {"name": "Ana \u00f1 \ud83d\ude00", "tags": ["a", "b"], "age": 31, "tall": 1.75},
+         "ok": true, "none": null, "whole": 2e3, "list": [{"id": 1}, {"id": 2}]}
+        """).unwrap()
+    assert(j.text("user.name") == "Ana ñ 😀" && j.text("user.tags.1") == "b" && j.text("user.tags.2") == "")
+    assert(j.int("user.age") == 31 && j.num("user.age") == 31.0 && j.num("user.tall") == 1.75 && j.int("user.tall") == 0 && j.int("whole") == 2000)
+    assert(j.bool("ok") && !j.bool("user") && j.has("none") && !j.has("nope") && !j.has("user.name.x") && !j.has("list.-1"))
+    var total = 0
+    for x in j.items("list") { total += x.int("id") }
+    assert(total == 3 && j.items("user").is_empty() && j.find("") == Some(j))
+}
+test "escribir" {
+    var j = Json.object()
+    j.set("a", Int(1))
+    j.set("b", Text("x\"\\\n\u{1}ñ"))
+    j.set("a", Num(0.5))
+    var l = Json.array()
+    l.push(Null)
+    l.push(Num(1.0 / 0.0))
+    l.push(Bool(false))
+    j.set("l", l)
+    assert("{j}" == """{"a":0.5,"b":"x\"\\\n\u0001ñ","l":[null,null,false]}""", "{j}")
+    assert(back("{j}") == "{j}")
+}
+test "lo que vale y lo que no" {
+    for t in ["0", "[]", "[[],[]]", "\"\"", "-9223372036854775808", "[1,2]", "null"] { assert(back(t) == t, back(t)) }
+    assert(back("-0") == "0" && back("9223372036854775808") == "9.223372036854776e18" && back("1E+2") == "100.0")
+    for t in [
+        """""", """ """, """01""", """1.""", """.5""", """+1""", """-""", """1e""", """1e999""", """NaN""",
+        """tru""", """nullx""", """[1,]""", """[1 2]""", """[""", """]""", """{""", """{"a"}""", """{"a":}""",
+        """{"a":1,}""", """{a:1}""", """{"a":1 "b":2}""", """{,}""", "\"\\x\"", "\"\\u12\"", "\"\\ud83d\"",
+        "\"\\ude00\"", "\"\\ud83d\\u0041\"", """'a'""", """1 2""", """//""", "\"", "\"\n\"",
+    ] {
+        assert(Json.parse(t).is_err(), "{t}: {back(t)}")
+    }
+    assert(Json.parse("{"[".repeat(400)}{"]".repeat(400)}").is_ok() && Json.parse("[".repeat(100000)).is_err())
+    assert(back("[1,\n  ñ]").contains("2") && back("[1,\n  ñ]").contains("3"))
+}
+test "cortar textos" {
+    let t = "añ😀b"
+    assert(t.cut(0, 2) == "a" && t.cut(1, 3) == "ñ" && t.cut(2, 7) == "ñ😀" && t.cut(-5, 99) == t && t.cut(5, 2) == "" && t.cut(6, 6) == "")
+}

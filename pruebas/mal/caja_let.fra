@@ -1,0 +1,7 @@
+// error: decláralo con var
+struct N { v: int }
+fn main() {
+    let b = Box.new(N { v: 1 })
+    b.v = 2
+    print(b.v)
+}

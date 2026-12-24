@@ -1,0 +1,3 @@
+// error: a la izquierda de «=» va una variable, un campo o un elemento
+const L = 3
+fn main() { L = 4 }

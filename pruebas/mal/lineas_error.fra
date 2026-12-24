@@ -1,0 +1,7 @@
+// error: en un texto de varias líneas los valores van así: {{valor}}
+fn main() {
+    let n = 1
+    print("""
+        hola {{n}
+        """)
+}

@@ -1,0 +1,5 @@
+// error: decláralo con var
+fn main() {
+    let l = [1]
+    l.push(2)
+}

@@ -1,0 +1,37 @@
+// Dentro de un bucle: cambiar una lista y luego mirarla. A la vuelta ya no la mira nadie.
+struct T { a: String, b: bool }
+
+test "cambiar y luego recorrer" {
+    var l: List<int> = []
+    while l.len() < 4 {
+        l.push(1)
+        for mut t in l { t += 1 }
+    }
+    assert(l == [5, 4, 3, 2])
+    var s: List<T> = []
+    var n = 0
+    for i in 0..3 {
+        s.push(T { a: "x{i}", b: i != 1 })
+        for t in s { if t.b { n += t.a.len() } }
+    }
+    assert(n == 2 + 2 + 4)
+}
+test "cambiar y luego mirar un trozo" {
+    var l = ["a".to_string()].to_list()
+    var all = String.new()
+    for i in 0..3 {
+        l.clear()
+        if let Some(x) = l.get(0) { all.push_str(x) }
+        l.push("c{i}")
+        for t in l { all.push_str(t) }
+        let z = l[..]
+        all.push_str(z[0])
+    }
+    assert(all == "c0c0c1c1c2c2")
+}
+test "buscar en un texto vacío" {
+    let e = String.new()
+    assert(!e.contains("ab") && e.find("abc") == None && e.find("") == Some(0) && !"a".contains("ab") && "ab".contains("ab"))
+    assert(e.replace("ab", "c") == "" && e.split("ab").next() == Some("") && e.split_once("ab").is_none() && e.lines().next().is_none())
+    assert(!e.starts_with("ab") && !e.ends_with("ab") && e.to_lower() == "" && e.trim() == "" && e.words().next().is_none())
+}

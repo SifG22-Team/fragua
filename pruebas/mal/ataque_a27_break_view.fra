@@ -1,0 +1,2 @@
+// error: una vista («b») de «s» se usa después de que «s» desaparezca
+fn main() { var b = ""; loop { let s = "a".to_string(); b = s; break }; print(b) }

@@ -1,0 +1,6 @@
+// error: esto es una vista de «s»
+fn parts(n: int) -> List<str> {
+    let s = "se va con la función {n}"
+    s.lines().to_list().filter(|w| w.len() > 1)
+}
+fn main() { print(parts(1)) }

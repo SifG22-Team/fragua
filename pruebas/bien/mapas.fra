@@ -1,0 +1,52 @@
+test "contar palabras" {
+    let text = "el perro y el gato y el pez"
+    var counts: Map<String, int> = Map.new()
+    for w in text.words() { counts.entry(w, 0) += 1 }
+    assert(counts["el"] == 3 && counts["y"] == 2 && counts["pez"] == 1)
+    assert(counts.get("nada") == None && counts.contains("gato"))
+    assert("{counts}" == "\{\"el\": 3, \"perro\": 1, \"y\": 2, \"gato\": 1, \"pez\": 1\}")
+}
+test "insertar, cambiar y borrar" {
+    var m: Map<int, String> = Map.new()
+    for i in 0..2000 { m[i] = "v{i}" }
+    assert(m.len() == 2000 && m[1234] == "v1234")
+    m[7] = "siete"
+    assert(m.insert(8, "ocho") == Some("v8"))
+    for i in 0..2000 { if i % 3 != 0 { assert(m.remove(i).is_some()) } }
+    assert(m.len() == 667 && m.remove(1) == None)
+    for i in 0..2000 { assert(m.contains(i) == (i % 3 == 0), "falla {i}") }
+    for i in 0..500 { m[i] = "otra" }
+    for i in 0..500 { assert(m[i] == "otra") }
+}
+test "contra una lista, al azar" {
+    var r = Random.new(3)
+    var m: Map<int, int> = Map.new()
+    var check = [-1; 64]
+    for _ in 0..20000 {
+        let k = r.range(0, 64)
+        if r.range(0, 3) == 0 {
+            m.remove(k)
+            check[k] = -1
+        } else {
+            let v = r.range(0, 1000)
+            m[k] = v
+            check[k] = v
+        }
+    }
+    for k in 0..64 { assert(m.get(k).map(|v| v).or(-1) == check[k]) }
+}
+struct Key { a: int, b: String }
+test "claves compuestas y conjuntos" {
+    var m: Map<Key, List<int>> = Map.new()
+    m.entry(Key { a: 1, b: "x" }, []).push(5)
+    m.entry(Key { a: 1, b: "x" }, []).push(6)
+    m.entry(Key { a: 2, b: "x" }, []).push(7)
+    assert(m.len() == 2 && m[Key { a: 1, b: "x" }] == [5, 6])
+    var s: Set<(int, int)> = Set.new()
+    assert(s.add((1, 2)) && !s.add((1, 2)) && s.add((2, 1)))
+    assert(s.len() == 2 && s.contains((2, 1)) && !s.contains((3, 3)))
+    var total = 0
+    for (a, b) in s { total += a * 10 + b }
+    assert(total == 33)
+    for (k, v) in m { assert(k.b == "x" && v.len() >= 1) }
+}

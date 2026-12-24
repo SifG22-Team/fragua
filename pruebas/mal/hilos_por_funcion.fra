@@ -1,0 +1,7 @@
+// error: todos cambiarían «out»
+struct S { l: List<int> }
+impl S { fn put(mut self, x: int) -> int { self.l.push(x); x } }
+fn main() {
+    var out = S { l: [] }
+    print(par_range(10, |i| out.put(i)))
+}

@@ -1,0 +1,4 @@
+// error: no se puede cambiar «s» en mitad de una expresión que ya lo está usando
+fn f(a: str, b: int) { print(a) }
+fn cl(mut s: String) -> int { s.clear(); 1 }
+fn main() { var s = "abc".to_string(); f(s, cl(mut s)) }

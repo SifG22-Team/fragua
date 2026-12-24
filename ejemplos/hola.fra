@@ -1,0 +1,7 @@
+fn main() {
+    let name = "mundo"
+    print("¡Hola, {name}!")
+    var total = 0
+    for i in 1..=10 { total += i }
+    print("La suma de 1 a 10 es {total}")
+}

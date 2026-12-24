@@ -1,0 +1,2 @@
+// falla: división entre cero
+fn main() { print(10 / args().len()) }

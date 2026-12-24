@@ -1,0 +1,5 @@
+// trampa: f main
+struct A { n: int }
+impl A { fn show(self, mut out: String) { out.push_str("{10 / self.n}") } }
+fn f(n: int) { let a = A { n: n }; print("{a}") }
+fn main() { f(0) }

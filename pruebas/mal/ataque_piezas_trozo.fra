@@ -1,0 +1,8 @@
+// error: no se puede tocar «l» aquí
+fn rest(l: [str]) -> [str] { if l.len() > 1 { l[1..] } else { l } }
+fn main() {
+    var l: List<str> = ["uno", "dos", "tres"]
+    let r = rest(l)
+    for i in 0..100 { l.push("más") }
+    print(r)
+}

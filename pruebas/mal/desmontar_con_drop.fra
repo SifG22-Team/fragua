@@ -1,0 +1,4 @@
+// error: porque tiene su propio drop
+enum E { A(String), B }
+impl E { fn drop(mut self) { print("suelta") } }
+fn main() { match move A("hola") { A(s) => print(s), B => {} } }

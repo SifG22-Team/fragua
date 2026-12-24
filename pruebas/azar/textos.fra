@@ -1,0 +1,22 @@
+fn lineas(t: str) -> int { var n = 0; for l in t.lines() { n += 1 }; n }
+fn palabras(t: str) -> int { var n = 0; for l in t.lines() { for w in l.words() { n += 1 } }; n }
+fn trozos(t: str) -> int { var n = 0; for p in t.split(",") { n += 1 }; 10 / n }
+fn letras(t: str) -> int { var n = 0; for c in t.chars() { if c.is_letter() { n += 1 } }; n }
+fn inicial(t: str) -> int { if t.len() > 0 && t[0] == 'a' { t[1..].len() } else { 0 } }
+fn recorta(t: str) -> int { let a = t.trim(); let b = t.trim_start(); a.len() * 100 / (b.len() + 1) }
+fn prefijo(t: str) -> int { match t.strip_prefix("ab") { Some(r) => r.len(), None => t.len() } }
+fn sufijo(t: str) -> int { if t.ends_with("\n") { t[..t.len() - 1].len() } else { 0 } }
+fn hasta(t: str) -> int { match t.find(" ") { Some(i) => t[..i].len() + t[i + 1..].len(), None => 0 } }
+fn parte(t: str) -> int { match t.split_once("=") { Some((a, b)) => a.len() - b.len(), None => 0 } }
+fn digitos(t: str) -> int { var i = 0; while i < t.len() && t[i].is_digit() { i += 1 }; t[i..].len() }
+fn numero(t: str) -> int { match t.to_int() { Some(n) => n / 2, None => -1 } }
+fn sube(t: str) -> int { let u = t.to_upper(); u.len() - t.len() }
+fn repite(t: str, n: int) -> int { let k = max(0, min(n, 5)); t.repeat(k).len() }
+fn cambia(t: str) -> int { t.replace("a", "bb").len() }
+fn monta(t: str, n: int) -> String { var s = String.new(); for i in 0..min(n, 9) { s.push_str(t); s.push('-') }; if s.len() > 1 { s.pop() }; s }
+fn une(l: [String]) -> int { l.join(", ").len() }
+fn vacio(t: str) -> int { let b = t.bytes(); if b.len() > 2 { b[2] as int } else { 0 } }
+fn blancos(t: str) -> int { var n = t.len(); while n > 0 && t[n - 1] == ' ' { n -= 1 }; t[..n].len() }
+fn cuenta(t: str) -> int { var m: Map<String, int> = Map.new(); for w in t.words() { m.insert(w.to_string(), 1) }; m.len() }
+fn mira(t: str) -> int { var m: Map<String, int> = Map.new(); m.insert("a", 3); if m.contains(t) { m[t] } else { 0 } }
+fn main() { print(lineas("a\nb") + palabras("a b") + digitos("12a")) }

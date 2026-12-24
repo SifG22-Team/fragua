@@ -1,0 +1,50 @@
+// El otro lado de la prueba `red`: pide cosas a servidor.fra, que está en ese puerto.
+use net
+
+fn main() -> Result<(), String> {
+    let here = "http://127.0.0.1:{args()[0]}"
+    let r = Http.get(here)?
+    print(r.status, r.ok(), r.header("content-type"), r.text())
+    let r = Http.get("{here}/no está/ñ?x")?
+    print(r.status, r.ok(), r.text())
+    print(Http.post("{here}/param?a={url_encode("1&2 ñ")}", "application/x-www-form-urlencoded", "b=dos+tres")?.text())
+    // Bytes de cualquier clase, de ida y de vuelta.
+    var h = Http.new("PUT", "{here}/eco")
+    for i in 0..1000000 { h.body.push((i * 7) as% u8) }
+    print(h.send()?.body == h.body)
+    print(Http.get("{here}/grande")?.body.len())
+    h = Http.new("HEAD", "{here}/grande")
+    let r = h.send()?
+    print(r.status, r.header("Content-Length"), r.body.len())
+    // Va a donde le mandan, y no lleva la contraseña a otro sitio.
+    let r = Http.get("{here}/ir")?
+    print(r.text(), r.url == "{here}/param?a=ido")
+    h = Http.new("GET", "{here}/ir")
+    h.header("Authorization", "secreto")
+    h.url = "{here}/fuera?a=/cabeceras"
+    print(h.send()?.text().contains("secreto"))
+    h.url = "{here}/fuera?a={url_encode("http://localhost:{args()[0]}/cabeceras")}"
+    print(h.send()?.text().contains("secreto"))
+    // Lo que no puede ser.
+    h = Http.new("GET", here)
+    h.header("X", "a\r\nY: b")
+    print(h.send().is_err(), Http.new("G T", here).send().is_err(), Http.get("ftp://x").is_err(), Http.get("http://a@b").is_err(), Http.get("http://").is_err())
+    print(Http.get("{here}/vueltas").is_err())
+    h = Http.new("GET", "{here}/grande")
+    h.max = 1000
+    print(h.send().is_err())
+    print(Http.get("{here}/nada")?.status)
+    // Una conexión a pelo.
+    var c = Conn.open("localhost", args()[0].to_int().unwrap())?
+    c.send("GET /cab HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".bytes())?
+    var all: List<u8> = []
+    loop {
+        let b = c.read()?
+        if b.is_empty() { break }
+        all.extend(b)
+    }
+    let t = String.from_bytes(all)
+    print(t.contains("\r\nX-Dos: sí\r\n"), t.contains("Colada"), t.ends_with("\r\n\r\nok"))
+    print(Http.get("{here}/fin")?.text())
+    Ok(())
+}

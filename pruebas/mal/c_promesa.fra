@@ -1,0 +1,3 @@
+// falla: la función no cumple lo que promete
+extern fn abs(n: i32) -> i32 ensures result < 0
+fn main() { print(abs(-3)) }

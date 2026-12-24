@@ -1,0 +1,9 @@
+// error: la condición de una rama no puede mover valores
+fn eat(move s: String) -> bool { s.is_empty() }
+fn main() {
+    match Some("a".to_string()) {
+        Some(x) if eat(x) => print("sí"),
+        Some(y) => print(y),
+        None => {}
+    }
+}

@@ -1,0 +1,10 @@
+// error: no se puede tocar «l» aquí: «v» (línea 6) lo está mirando y se usa más abajo
+struct N { s: str }
+fn first(l: [String]) -> str { if l.len() > 0 { l[0] } else { "" } }
+fn mk() -> List<String> { ["aaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()].to_list() }
+fn main() { var l = mk()
+ var v: str = ""
+ var n = N { s: "" }
+ var vs: List<str> = []
+ var o: Option<str> = None
+ for i in 0..2 { match l.get(0) { Some(x) => { v = x }, None => {} }; l.clear(); print(v) } }

@@ -1,0 +1,37 @@
+// Pruebas con parámetros: valen para todos los valores que Fragua sepa inventar.
+struct Caja { ancho: u8, alto: u8 }
+
+test "ordenar deja todo en orden y no pierde nada"(l: List<int>) {
+    var a = l.clone()
+    a.sort()
+    assert(a.len() == l.len())
+    for i in 1..a.len() { assert(a[i - 1] <= a[i]) }
+    for x in l { assert(a.contains(x)) }
+}
+test "ordenar en varios hilos da lo mismo"(l: List<i16>) {
+    var a = l.clone()
+    var b = l.clone()
+    a.sort()
+    b.par_sort()
+    assert(a == b)
+}
+test "texto, ida y vuelta"(s: String, n: int) {
+    assert("{n}".to_int() == Some(n))
+    var letters = 0
+    for _ in s.chars() { letters += 1 }
+    assert(letters <= s.len())
+}
+test "un mapa recuerda lo último"(l: List<(i8, int)>) {
+    var m: Map<i8, int> = Map.new()
+    for x in l { m[x.0] = x.1 }
+    for i in 0..l.len() {
+        var last = true
+        for j in i + 1..l.len() { if l[j].0 == l[i].0 { last = false } }
+        if last { assert(m[l[i].0] == l[i].1) }
+    }
+}
+test "struct, Option y requires"(c: Caja, o: Option<bool>, f: f64) requires c.ancho > 0 && c.alto > 0 {
+    assert(c.ancho as int * c.alto as int > 0)
+    assert(o == None || o == Some(true) || o == Some(false))
+    assert(f * 0.0 == 0.0)
+}

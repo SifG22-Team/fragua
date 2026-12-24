@@ -1,0 +1,11 @@
+namespace sort
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let r = random.Random { state: 9 }
+    for _ in 0..3 {
+        let l: Vec<i64> = []
+        for _ in 0..5000000 { l.push((r.next() >> 1).to_i64()) }
+        l.sort_unstable()
+        std.sys.Stdio.write_out("${l[0]} ${l[2500000]} ${l[4999999]}\n")?
+    }
+}

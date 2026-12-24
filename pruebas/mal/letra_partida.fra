@@ -1,0 +1,2 @@
+// falla: en mitad de una letra
+fn main() { print("ñu"[args().len() + 1..]) }

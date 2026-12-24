@@ -1,0 +1,6 @@
+// error: no se puede tocar «l» aquí: «v» (línea 3) lo está mirando y se usa más abajo
+fn main() { var l = ["a".to_string()].to_list()
+ var v: List<str> = []
+ for i in 0..3 { for t in l { v.push(t) }
+ l.push("x".to_string()) }
+ print(v.len()) }

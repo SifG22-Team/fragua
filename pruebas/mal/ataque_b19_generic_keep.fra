@@ -1,0 +1,4 @@
+// error: una vista («k») de «s» se usa después de que «s» desaparezca
+struct K<T> { l: List<T> }
+impl<T> K<T> { fn put(mut self, move x: T) { self.l.push(x) } }
+fn main() { var k: K<str> = K { l: [] }; { let s = "a".to_string(); k.put(s) }; print(k.l) }

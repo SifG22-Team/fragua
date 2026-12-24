@@ -1,0 +1,8 @@
+// error: esto guardaría una copia y sus cambios se perderían
+struct Total { units: int, money: float }
+fn main() {
+    var m: Map<String, Total> = Map.new()
+    var t = m.entry("pan", Total { units: 0, money: 0.0 })
+    t.units += 1
+    print(m["pan"].units)
+}

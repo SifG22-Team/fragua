@@ -1,0 +1,12 @@
+// trampa: d e f i main
+fn a(m: Map<int, int>, k: int) -> int { if m.contains(k) { m[k] / 2 } else { 0 } }
+fn b(m: Map<String, int>, k: str) -> int { if !m.contains(k) { return 0 }; m[k] / 2 }
+fn c(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m[k] / 2 }
+fn d(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m.remove(k); m[k] / 2 }
+fn e(k: int, j: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m[j] / 2 }
+fn f(k: f64) -> int { var m: Map<f64, int> = Map.new(); m.insert(k, 1); m[k] / 2 }
+fn g(l: List<int>, s: List<int>) -> int { var m: Map<int, int> = Map.new(); for x in l { m.insert(x, 2) }; var t = 0; for x in s { if m.contains(x) { t = t +% m[x] } }; t }
+fn h(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); let n = m.clone(); m.clear(); n[k] / 2 }
+fn i(k: int) -> int { var m: Map<int, int> = Map.new(); m.insert(k, 1); m.clear(); m[k] / 2 }
+fn j(m: Map<int, int>, k: int) -> int { match m.get(k) { Some(v) => v / 2 + m[k] / 2, None => 0 } }
+fn main() { print(f(0.0 / 0.0)) }

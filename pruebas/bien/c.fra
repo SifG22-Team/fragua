@@ -1,0 +1,72 @@
+// Llamar a funciones de C: las de un archivo de al lado, las estándar y las de una librería.
+struct Mezcla { a: u8, b: int, c: i16, d: f64, e: i32 }
+struct Punto { x: i32, y: i32 }
+struct Tramo { a: Punto, b: Punto, t: f32 }
+
+extern "partes/puente.c" {
+    fn p_suma(a: i8, b: u8, c: i16, d: u16, e: i32, f: u32, g: int, h: u64) -> int
+    fn p_bajo(a: i8) -> i8
+    fn p_alto(a: u8) -> u8
+    fn p_media(a: f64, b: f32, n: i32) -> f64
+    fn p_mitad(a: f32) -> f32
+    fn p_par(n: i32) -> bool
+    fn p_no(b: bool) -> bool
+    fn largo(t: str) -> int = "p_largo"
+    fn p_muchos(a: int, b: f64, c: int, d: f64, e: int, f: f64, g: int, h: f64, i: int, j: f64, k: int, l: f64) -> int
+    fn p_dobla(mut n: i32)
+    fn p_total(l: [i32], n: int) -> int requires n <= l.len()
+    fn p_cuenta(mut l: [u8], n: int) requires n <= l.len()
+    fn p_escribe(mut b: [u8], n: i32, x: i32)
+    fn p_mezcla(m: Mezcla) -> f64
+    fn p_mueve(mut t: Tramo, d: i32)
+    fn p_puntos(p: [Punto], n: int) -> int
+    fn p_nombre(n: i32) -> Option<String>
+    fn nombre(n: i32) -> String = "p_nombre"
+    fn p_mala(n: i32) -> i32 ensures result >= 0
+}
+extern fn atoi(t: str) -> i32
+extern { fn toupper(c: i32) -> i32 }
+
+test "números de todos los tamaños" {
+    assert(p_suma(-1, 200, -300, 60000, -70000, 4000000000, 5, 6) == 3999989910)
+    assert(p_bajo(-128) == 127 && p_bajo(0) == -1)
+    assert(p_alto(255) == 0 && p_alto(7) == 8)
+    assert(p_media(1.5, 2.5, 2) == 2.0 && p_mitad(3.0) == 1.5)
+    assert(p_par(4) && !p_par(5) && p_no(false) && !p_no(true))
+    assert(p_muchos(1, 1.0, 2, 2.0, 3, 3.0, 4, 4.0, 5, 5.0, 6, 6.0) == 308)
+}
+test "textos" {
+    assert(largo("cañón") == 7 && largo("") == 0)
+    let s = "ab{atoi("7")}cd"
+    assert(largo(s) == 5 && largo(s[1..]) == 4)
+    assert(atoi("42 y más") == 42 && toupper(97) == 65)
+    assert(p_nombre(0).is_none() && nombre(1) == "uno" && nombre(3).is_empty())
+    // Lo que no es UTF-8 no entra tal cual.
+    assert(nombre(2) == "ca��n €")
+    var b = [0 as u8; 20]
+    p_escribe(mut b, 20, -7)
+    assert(String.from_c(b) == "x = -7" && String.from_c([65, 66]) == "AB" && String.from_c([]) == "")
+}
+test "listas y struct" {
+    var n: i32 = 21
+    p_dobla(mut n)
+    assert(n == 42)
+    assert(p_total([1, 2, 3], 3) == 6 && p_total([], 0) == 0)
+    var l = [9 as u8; 4]
+    p_cuenta(mut l, 3)
+    assert(l == [0, 3, 6, 9])
+    assert(p_mezcla(Mezcla { a: 1, b: 20, c: -300, d: 0.5, e: 4000 }) == 3721.5)
+    var t = Tramo { a: Punto { x: 1, y: 2 }, b: Punto { x: 3, y: 4 }, t: 9.0 }
+    p_mueve(mut t, 10)
+    assert(t.a.x == 11 && t.a.y == 2 && t.b.x == 3 && t.b.y == -6 && t.t == 0.5)
+    assert(p_puntos([Punto { x: 1, y: 2 }, Punto { x: 3, y: 4 }], 2) == 46)
+}
+test "lo que promete C se comprueba" { assert(p_mala(-3) == 3) }
+test "UTF-16 de ida y vuelta" {
+    for t in ["", "hola", "cañón €", "a😀b", "\u{10FFFF}\u{FFFF}"] {
+        let w = t.to_wide()
+        assert(w[w.len() - 1] == 0 && String.from_wide(w) == t)
+    }
+    assert("😀".to_wide() == [0xD83D, 0xDE00, 0])
+    assert(String.from_wide([0xD83D, 65]) == "�A" && String.from_wide([0xDE00]) == "�")
+}

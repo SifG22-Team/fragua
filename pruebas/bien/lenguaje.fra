@@ -1,0 +1,139 @@
+struct Point { x: f64, y: f64 }
+impl Point {
+    fn new(x: f64, y: f64) -> Point { Point { x, y } }
+    fn len(self) -> f64 { (self.x * self.x + self.y * self.y).sqrt() }
+    fn scale(mut self, k: f64) { self.x *= k; self.y *= k }
+    fn add(self, o: Point) -> Point { Point.new(self.x + o.x, self.y + o.y) }
+}
+enum Shape { Circle(f64), Rect(f64, f64), Empty }
+fn area(s: Shape) -> f64 {
+    match s {
+        Circle(r) => PI * r * r
+        Rect(w, h) => w * h
+        Empty => 0.0
+    }
+}
+fn fib(n: int) -> int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+fn classify(n: int) -> str {
+    match n {
+        0 => "cero",
+        1 | 2 | 3 => "pocos",
+        4..=9 => "varios",
+        x if x < 0 => "negativo",
+        _ => "muchos",
+    }
+}
+const LIMIT = 100
+const NAME: str = "fragua"
+
+test "aritmética" {
+    assert(7 / 2 == 3)
+    assert(-7 / 2 == -3)
+    assert(-7 % 3 == -1)
+    assert(1 << 10 == 1024)
+    assert(0xFF & 0x0F == 15)
+    assert(255 as u8 +% 1 == 0)
+    assert(300 as% u8 == 44)
+    assert(3.99 as int == 3)
+    assert(2 * 3.5 == 7.0)
+    assert(!false && (true || false))
+    let a: u32 = 4000000000
+    assert(a as int == 4000000000)
+    assert(-5 as f64 == -5.0)
+}
+test "estructuras y métodos" {
+    var p = Point.new(3.0, 4.0)
+    assert(p.len() == 5.0)
+    p.scale(2.0)
+    assert(p == Point { x: 6.0, y: 8.0 })
+    let q = p + Point.new(1.0, 1.0)
+    assert(q.x == 7.0)
+    p = q
+    assert(p == q)
+    assert("{p}" == "Point \{ x: 7.0, y: 9.0 \}")
+}
+test "enums y match" {
+    assert(area(Shape.Rect(2.0, 3.0)) == 6.0)
+    assert(area(Circle(1.0)) == PI)
+    assert(area(Empty) == 0.0)
+    assert(classify(0) == "cero" && classify(2) == "pocos" && classify(9) == "varios")
+    assert(classify(-4) == "negativo" && classify(77) == "muchos")
+    assert("{Shape.Rect(1.0, 2.5)} {Shape.Empty}" == "Rect(1.0, 2.5) Empty")
+}
+test "bucles" {
+    var n = 0
+    for i in 0..10 { if i == 3 { continue }; if i == 6 { break }; n += i }
+    assert(n == 0 + 1 + 2 + 4 + 5)
+    var k = 0
+    while k < 100 { k += 7 }
+    assert(k == 105)
+    loop { k -= 1; if k < 50 { break } }
+    assert(k == 49)
+    var m = 0
+    for i in 250..=255 as u8 { m += i as int }
+    assert(m == 1515)
+    for _ in 5..2 { panic("no") }
+}
+test "tuplas y let" {
+    let (a, b) = (1, "dos")
+    let t = (a, b, (3.5, true))
+    assert(t.0 == 1 && t.1 == "dos" && t.2.0 == 3.5 && t.2.1)
+    assert("{t}" == "(1, \"dos\", (3.5, true))")
+    let Some(x) = Some(5) else { panic("no") }
+    assert(x == 5)
+}
+test "constantes y recursión" {
+    assert(fib(20) == 6765)
+    assert(LIMIT + 1 == 101)
+    assert(NAME.len() == 6)
+}
+fn half(n: int) -> Option<int> { if n % 2 == 0 { Some(n / 2) } else { None } }
+fn quarter(n: int) -> Option<int> { half(half(n)?) }
+fn parse_sum(a: str, b: str) -> Result<int, String> {
+    let x = a.to_int().ok_or("no es un número: {a}")?
+    let y = b.to_int().ok_or("no es un número: {b}")?
+    Ok(x + y)
+}
+test "errores con ?" {
+    assert(quarter(12) == Some(3))
+    assert(quarter(6) == None)
+    assert(parse_sum("4", "5") == Ok(9))
+    match parse_sum("4", "x5") {
+        Ok(_) => panic("no"),
+        Err(e) => assert(e == "no es un número: x5"),
+    }
+    if let Some(v) = half(8) { assert(v == 4) } else { panic("no") }
+    assert(half(3).or(-1) == -1)
+    assert(half(8).map(|v| v * 10) == Some(40))
+}
+fn divide(a: int, b: int) -> int
+    requires b != 0
+    ensures result * b <= a
+{ a / b }
+test "contratos" { assert(divide(9, 2) == 4) }
+fn apply(f: fn(int) -> int, n: int) -> int { f(f(n)) }
+fn triple(n: int) -> int { n * 3 }
+test "funciones como valores" {
+    let k = 10
+    assert(apply(|x| x + k, 1) == 21)
+    assert(apply(triple, 2) == 18)
+    var calls = 0
+    apply(|x| { calls += 1; x }, 0)
+    assert(calls == 2)
+}
+fn biggest<T>(a: T, b: T) -> bool { a > b }
+struct Pair<A, B> { a: A, b: B }
+impl<A, B> Pair<A, B> { fn flip(move self) -> Pair<B, A> { Pair { a: self.b.clone(), b: self.a.clone() } } }
+test "genéricos" {
+    assert(biggest(3, 2) && biggest("b", "a") && biggest(2.5, 1.0))
+    let p = Pair { a: 1, b: "uno".to_string() }.flip()
+    assert(p.a == "uno" && p.b == 1)
+}
+test "los contadores siguen siendo enteros" {
+    var s = 0.0
+    for i in 0..5 { s += (i % 3) as f64 * 2 }
+    assert(s == 8.0)
+    let n = 4
+    let l = [0.5; n * n]
+    assert(l.len() == 16 && l.sum() == 8.0)
+}

@@ -1,0 +1,7 @@
+// error: en mitad de una expresión
+fn grow(mut l: List<int>) -> int { l.push(1); l.len() }
+fn show(a: [int], n: int) { print(a.len() + n) }
+fn main() {
+    var l = [1]
+    show(l[..], grow(mut l))
+}

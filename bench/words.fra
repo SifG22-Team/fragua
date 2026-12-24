@@ -1,0 +1,17 @@
+// Genera un texto grande y cuenta sus palabras.
+fn main() {
+    var r = Random.new(42)
+    var text = String.new()
+    for _ in 0..3000000 {
+        let a = r.range(0, 300)
+        let b = r.range(0, 300)
+        text.push_str("w{a * b / 7} ")
+    }
+    var counts: Map<String, int> = Map.new()
+    for w in text.words() { counts.entry(w, 0) += 1 }
+    var all: List<(int, str)> = []
+    for (w, n) in counts { all.push((n, w)) }
+    all.sort_by(|a, b| a.0 > b.0 || (a.0 == b.0 && a.1 < b.1))
+    print(counts.len())
+    for (n, w) in all[..10] { print("{w} {n}") }
+}

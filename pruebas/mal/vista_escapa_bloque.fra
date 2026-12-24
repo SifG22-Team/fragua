@@ -1,0 +1,9 @@
+// error: se usa después de que «s» desaparezca
+fn main() {
+    var w = ""
+    {
+        let s = "hola".to_string()
+        w = s[..2]
+    }
+    print(w)
+}

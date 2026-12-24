@@ -1,0 +1,12 @@
+// trampa: f g h i j k sq m o
+fn f(a: int, b: int) -> int requires a + b > 0 { 1 }
+fn g() -> int { f(9223372036854775807, 1) }
+fn h(a: int, b: int) -> int requires a / b < 5 || b == 0 { 1 }
+fn i(b: int) -> int { h(1, b) }
+fn j(l: [int], n: int) -> int requires l[n] > 0 || n < 0 { 1 }
+fn k(l: [int]) -> int { j(l, -1) }
+fn sq(n: int) -> int { n * n }
+fn m(n: int) -> int requires sq(n) >= 0 { 1 }
+fn o(n: int) -> int { m(n) }
+fn p(n: int) -> int ensures result == n * n - n * n + n { n }
+fn main() { print(1) }

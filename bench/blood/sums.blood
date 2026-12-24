@@ -1,0 +1,37 @@
+namespace sums
+
+@derive(Copy)
+pub struct Sale { price: i64, shop: i64, units: i32 }
+
+pub fn total(xs: [i64]) -> i64 {
+    let t: i64 = 0
+    for x in xs { t += x }
+    t
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let r = random.Random { state: 1 }
+    let l: Vec<Sale> = []
+    for _ in 0..2000000 { l.push(Sale { price: r.range(0, 1000000), shop: r.range(0, 500), units: r.range(1, 20).to_i32() }) }
+    l.sort_unstable_by { a, b => a.price.cmp(b.price) }
+    std.sys.Stdio.write_out("${l[0].price} ${l[1000000].price} ${l[1999999].price}\n")?
+    let prices: Vec<i64> = Vec.with_capacity(l.len())
+    for s in l { prices.push(s.price) }
+    let t: i64 = 0
+    for i in 0..200 { t += total(prices.view_of()[i..]) % 1000 }
+    std.sys.Stdio.write_out("$t\n")?
+    let by: Map<i64, i64> = Map.new()
+    for s in l {
+        let v = s.price * s.units.to_i64()
+        by.update_or_insert(s.shop, { => v }, { n => n += v })
+    }
+    let top: Vec<(i64, i64)> = []
+    by.for_each { k, v => top.push((v, k)) }
+    top.sort_unstable_by { a, b =>
+        match a.0.cmp(b.0) {
+            .Equal => a.1.cmp(b.1),
+            o => o,
+        }
+    }
+    std.sys.Stdio.write_out("(${top[0].0}, ${top[0].1}) (${top[499].0}, ${top[499].1})\n")?
+}

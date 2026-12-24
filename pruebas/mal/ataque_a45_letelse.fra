@@ -1,0 +1,2 @@
+// error: «o» ya no está: se movió en la línea 2. Si necesitas las dos, usa o.clone() allí
+fn main() { var o = Some("a".to_string()); let Some(s) = o else { return }; print(o); print(s) }

@@ -1,0 +1,41 @@
+# Mide Fragua, Rust y Blood en la misma máquina Linux. Solo a mano, desde Actions.
+name: Medir
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: '1.99.1'
+  BLOOD_VERSION: '0.0.22'
+
+jobs:
+  medir:
+    name: Medir ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04, blood: x86_64, sha: f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b }
+          - { arch: arm64, runner: ubuntu-24.04-arm, blood: arm64, sha: 2a40114ff137097ea3910351f8859762712af567d5d4387ccf92ed15071da468 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      - run: cargo build --release --locked
+      - name: Blood
+        run: |
+          f=blood-$BLOOD_VERSION-linux-${{ matrix.blood }}.tar.gz
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$f"
+          echo "${{ matrix.sha }}  $f" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/blood" && tar xzf "$f" -C "$RUNNER_TEMP/blood"
+          find "$RUNNER_TEMP/blood" -maxdepth 2
+          echo "BLOOD=$(find "$RUNNER_TEMP/blood" -name blood -type f -perm -u+x | head -1)" >> "$GITHUB_ENV"
+      - run: lscpu | grep -E "Model name|^CPU\(s\)" ; clang --version | head -1; "$BLOOD" --version
+      - run: python3 bench/medir.py
+        env: { VECES: 10 }

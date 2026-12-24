@@ -1,0 +1,15 @@
+200 true Some("text/html; charset=utf-8") <h1>Hola ñ</h1>
+404 false no está: /no está/ñ
+POST Some("1&2 ñ") Some("dos tres") None
+true
+3000000
+200 Some("3000000") 0
+GET Some("ido") None None true
+true
+false
+true true true true true
+true
+true
+500
+true false true
+adiós

@@ -1,0 +1,5 @@
+// error: no se puede tocar «l» aquí: «x» (línea 5) lo está mirando y se usa más abajo
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn main() { var l = [N { name: "a", v: 1 }]; let x = l[0]; l.push(N { name: "b", v: 2 }); print(x.name) }

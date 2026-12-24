@@ -1,0 +1,7 @@
+// Semillas: listas que guardan referencias a números.
+fn refs(l: [int]) -> List<&int> { var r: List<&int> = []; for i in 0..l.len() { r.push(l[i]) }; r }
+fn head(l: [int]) -> int { let r = refs(l); if r.len() > 0 { r[0] } else { 0 } }
+fn low(l: [int]) -> int { match refs(l).min() { Some(x) => if x > 100 { 100 } else { 0 }, None => -1 } }
+fn half(l: [int]) -> int { var t = 0; for x in refs(l) { t = t +% x / 2 }; t }
+fn keys(m: Map<int, int>) -> int { var t = 0; for k in m.keys() { t = t +% k }; t }
+fn main() { print(head([1, 2]), low([3, 4]), half([5, 6])) }

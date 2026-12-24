@@ -1,0 +1,2 @@
+// error: una vista («m») de «s» se usa después de que «s» desaparezca
+fn main() { var m: Set<str> = Set.new(); { let s = "a".to_string(); m.add(s) }; print(m) }

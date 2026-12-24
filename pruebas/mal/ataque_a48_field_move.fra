@@ -1,0 +1,5 @@
+// error: no se puede sacar este valor de «l», porque dejaría un hueco: usa .clone()
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn main() { let l = [N { name: "a", v: 1 }]; for n in l { let s: String = n.name; print(s) } }

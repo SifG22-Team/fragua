@@ -1,0 +1,7 @@
+// error: se movió en la línea 4
+fn main() {
+    let a = "x".to_string()
+    let b = a
+    print(a)
+    print(b)
+}

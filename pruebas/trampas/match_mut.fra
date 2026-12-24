@@ -1,0 +1,100 @@
+// trampa: crece vacia borra anidado cuenta campo tras guarda bucle elemento opcion doble funcion cierre hondo sigue
+enum E { A(int), B(List<int>), C(int, int), D }
+struct S { e: E, n: int }
+
+fn crece(e: E, l: [int]) -> int {
+    var e = e.clone()
+    match mut e { A(n) => { n += 1 }, _ => {} }
+    match e { A(n) => if n >= 0 && n <= l.len() { l[n] } else { 0 }, _ => 0 }
+}
+fn vacia(l: List<int>) -> int {
+    var e = B(l.clone())
+    match mut e { B(k) => k.clear(), _ => {} }
+    match e { B(k) => if l.len() > 0 { k[0] } else { 0 }, _ => 0 }
+}
+fn borra(l: List<int>) -> int {
+    var e = B(l.clone())
+    if l.len() != 2 { return 0 }
+    match mut e { B(k) => { _ = k.pop(); k[1] }, _ => 0 }
+}
+fn anidado(n: int) -> int {
+    var s = S { e: A(n), n: 5 }
+    match mut s.e { A(k) => { if k == 3 { k = 0 } }, _ => {} }
+    match s.e { A(k) => 10 / k, _ => 1 }
+}
+fn cuenta(n: int) -> int {
+    var o = Some(n)
+    if n < 0 { return 0 }
+    match mut o { Some(k) => { k -= 1 }, None => {} }
+    let l = [1, 2, 3]
+    match o { Some(k) => if k < 3 { l[k] } else { 0 }, None => 0 }
+}
+fn campo(a: int, b: int) -> int {
+    var e = C(a, b)
+    if a == b { return 0 }
+    match mut e { C(x, y) => { if a == 7 { x = y } }, _ => {} }
+    match e { C(x, y) => 1 / (x - y), _ => 0 }
+}
+fn tras(n: int) -> int {
+    var e = A(n)
+    match mut e { A(k) => { if k > 100 { k = 0 }; e = D }, _ => {} }
+    match e { A(_) => 0, D => 1 / (n - 4), _ => 0 }
+}
+fn guarda(n: int) -> int {
+    var o = Some(n)
+    match mut o { Some(k) if n == 9 => { k = 0 }, Some(k) => { k = 1 }, None => {} }
+    match o { Some(k) => 5 / k, None => 0 }
+}
+fn bucle(n: int) -> int {
+    var o = Some(3)
+    for _ in 0..n { match mut o { Some(k) => { if k > 0 { k -= 1 } }, None => {} } }
+    match o { Some(k) => 6 / k, None => 0 }
+}
+fn elemento(l: List<Option<int>>) -> int {
+    var l = l.clone()
+    if l.len() == 0 { return 1 }
+    let was = match l[0] { Some(k) => k, None => return 1 }
+    if was == 0 { return 1 }
+    match mut l[0] { Some(k) => { if k == 5 { k = 0 } }, None => {} }
+    match l[0] { Some(k) => 1 / k, None => 1 }
+}
+// El acceso se escapa por otro lado.
+fn cero(mut k: int) { if k == 6 { k = 0 } }
+fn opcion(n: int) -> int {
+    var o = Some(n)
+    if n < 1 { return 0 }
+    match mut o { Some(k) => { cero(mut k); cero(mut k) }, None => {} }
+    match o { Some(k) => 1 / k, None => 0 }
+}
+fn doble(l: List<int>) -> int {
+    var o = Some((l.clone(), 4))
+    if l.len() < 1 { return 0 }
+    match mut o { Some((a, b)) => { a.clear(); b = a.len() }, None => {} }
+    match o { Some((_, b)) => 1 / b, None => 0 }
+}
+fn funcion(n: int) -> int {
+    var o = Some([n, 1, 2].to_list())
+    match mut o { Some(k) => { k[0] = 7; k.swap(0, 2); if n == 4 { k.push(n) } }, None => {} }
+    match o { Some(k) => 1 / (k.len() - 4), None => 0 }
+}
+fn cierre(n: int) -> int {
+    var o = Some(n)
+    if n < 2 { return 0 }
+    match mut o { Some(k) => { [1, 2].each(|x| { if k > 0 { k -= 1 } }) }, None => {} }
+    match o { Some(k) => 1 / k, None => 0 }
+}
+fn hondo(n: int) -> int {
+    var o = Some(Some(n))
+    if n == 0 { return 0 }
+    match mut o { Some(p) => { match mut p { Some(k) => { if k == 8 { k = 0 } }, None => {} } }, None => {} }
+    match o { Some(p) => match p { Some(k) => 1 / k, None => 0 }, None => 0 }
+}
+fn sigue(n: int) -> int {
+    var o = Some(n)
+    if n == 0 { return 1 }
+    match mut o {
+        Some(k) => { if k == 9 { k = 0 }; match o { Some(j) => 1 / j, None => 0 } }
+        None => 0
+    }
+}
+fn main() { }

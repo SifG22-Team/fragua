@@ -1,0 +1,138 @@
+// Árbol con Box, destructores, vistas dentro de estructuras y préstamos.
+struct Node { key: int, left: Option<Box<Node>>, right: Option<Box<Node>> }
+struct Tree { root: Option<Box<Node>>, size: int }
+fn insert(mut at: Option<Box<Node>>, key: int) -> bool {
+    match mut at {
+        Some(n) => {
+            if key == n.key { return false }
+            if key < n.key { insert(mut n.left, key) } else { insert(mut n.right, key) }
+        }
+        None => {
+            at = Some(Box.new(Node { key, left: None, right: None }))
+            true
+        }
+    }
+}
+fn walk(at: Option<Box<Node>>, mut out: List<int>) {
+    if let Some(n) = at {
+        walk(n.left, mut out)
+        out.push(n.key)
+        walk(n.right, mut out)
+    }
+}
+test "árbol" {
+    var t = Tree { root: None, size: 0 }
+    var r = Random.new(1)
+    var l: List<int> = []
+    for _ in 0..500 {
+        let k = r.range(0, 1000)
+        if insert(mut t.root, k) { t.size += 1; l.push(k) }
+    }
+    var out: List<int> = []
+    walk(t.root, mut out)
+    l.sort()
+    assert(out == l && out.len() == t.size)
+}
+struct Guard { file: String }
+impl Guard { fn drop(mut self) { _ = append_file(self.file, "x") } }
+fn drops(path: str) -> int { read_file(path).or("").len() }
+fn make(path: str, keep: bool) -> Option<Guard> {
+    let g = Guard { file: path.to_string() }
+    if keep { return Some(g) }
+    None
+}
+fn all_drops(path: str) {
+    _ = write_file(path, "")
+    {
+        let a = Guard { file: path.to_string() }
+        var b = Guard { file: path.to_string() }
+        b = Guard { file: path.to_string() }
+        assert(drops(path) == 1)
+        let c = a
+    }
+    assert(drops(path) == 3)
+    make(path, false)
+    assert(drops(path) == 4)
+    make(path, true)
+    assert(drops(path) == 5)
+    var l: List<Guard> = []
+    for _ in 0..5 { l.push(Guard { file: path.to_string() }) }
+    assert(drops(path) == 5)
+    let x = l.pop()
+    l.truncate(2)
+    assert(drops(path) == 7)
+    l.remove(0)
+    assert(drops(path) == 8)
+    match x { Some(g) => assert(g.file == path), None => panic("no") }
+    let pair = (Guard { file: path.to_string() }, 5)
+    let (g, n) = pair
+    assert(drops(path) == 8 && n == 5)
+    for i in 0..3 {
+        let g = Guard { file: path.to_string() }
+        if i == 1 { continue }
+        if i == 2 { break }
+    }
+    assert(drops(path) == 11)
+    _ = Guard { file: path.to_string() }
+    assert(drops(path) == 12)
+    var m: Map<int, Guard> = Map.new()
+    m[1] = Guard { file: path.to_string() }
+    m[1] = Guard { file: path.to_string() }
+    assert(drops(path) == 13)
+    m.remove(1)
+    assert(drops(path) == 14)
+}
+test "destructores" {
+    let path = "{env("TEMP").or("/tmp")}/fragua-drop-{unix_ms()}-{ticks()}"
+    all_drops(path)
+    assert(remove_file(path).is_ok())
+}
+// Una estructura puede guardar vistas sin anotar nada.
+struct Parser { text: str, pos: int }
+impl Parser {
+    fn word(mut self) -> Option<str> {
+        while self.pos < self.text.len() && self.text[self.pos] == ' ' { self.pos += 1 }
+        let start = self.pos
+        while self.pos < self.text.len() && self.text[self.pos] != ' ' { self.pos += 1 }
+        if start == self.pos { None } else { Some(self.text[start..self.pos]) }
+    }
+}
+fn longest(a: str, b: str) -> str { if a.len() >= b.len() { a } else { b } }
+test "vistas en estructuras" {
+    let text = "uno dos  tres".to_string()
+    var words: List<str> = []
+    {
+        var p = Parser { text: text, pos: 0 }
+        while let Some(w) = p.word() { words.push(w) }
+    }
+    assert(words == ["uno", "dos", "tres"])
+    var best = ""
+    for w in words { best = longest(best, w) }
+    assert(best == "tres")
+}
+test "se puede cambiar cuando nadie mira ya" {
+    var s = "hola mundo".to_string()
+    let first = s[..4]
+    assert(first == "hola")
+    s.push_str("!")
+    assert(s.len() == 11)
+    var p = (s, [1, 2])
+    let a = p.0[..4]
+    p.1.push(3)
+    assert(a == "hola" && p.1.len() == 3)
+}
+fn pick(move l: List<String>, i: int) -> String { l.swap_remove(i) }
+test "mover" {
+    let a = "x".to_string()
+    let l = [a, "y"]
+    assert(pick(l, 1) == "y")
+    var o = Some("z".to_string())
+    let t = o.take()
+    assert(o == None && t == Some("z"))
+    var s = "a".to_string()
+    let old = replace(mut s, "b")
+    assert(old == "a" && s == "b")
+    let b = Box.new([1, 2, 3])
+    assert(b.len() == 3 && b[1] == 2)
+    assert(b.into() == [1, 2, 3])
+}

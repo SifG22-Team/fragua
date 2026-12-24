@@ -1,0 +1,15 @@
+// Escribe un millón de líneas y las vuelve a leer sumando sus números.
+fn main() -> Result<(), String> {
+    let path = "{env("TEMP").or("/tmp")}/fragua-lineas-{ticks()}.txt"
+    var text = String.new()
+    for i in 0..1000000 { text.push_str("{i} {i * 7 % 1000}\n") }
+    write_file(path, text)?
+    let back = read_file(path)?
+    remove_file(path)?
+    var total = 0
+    for line in back.lines() {
+        for w in line.words() { total += w.to_int().ok_or("mal número: {w}")? }
+    }
+    for i in 0..300000 { print("{i}: {total}") }
+    Ok(())
+}

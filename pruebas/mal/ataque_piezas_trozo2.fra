@@ -1,0 +1,10 @@
+// error: no se puede tocar «l» aquí
+fn rest(l: [str]) -> [str] { if l.len() > 1 { l[1..] } else { l } }
+fn twice(l: [str]) -> [str] { rest(rest(l)) }
+fn main() {
+    var l: List<str> = ["uno", "dos", "tres"]
+    let r = twice(l)
+    l.clear()
+    l.push("más")
+    print(r)
+}

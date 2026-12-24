@@ -1,0 +1,5 @@
+// error: valor temporal
+fn main() {
+    let words = ["x", "yy"]
+    print(words.fold("", |acc, w| "{acc}{w}-"))
+}

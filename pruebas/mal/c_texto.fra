@@ -1,0 +1,3 @@
+// error: «t» no puede cruzar a C como «String»
+extern fn puts(t: String) -> i32
+fn main() {  }

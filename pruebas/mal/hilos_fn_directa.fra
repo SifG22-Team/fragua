@@ -1,0 +1,3 @@
+// error: «f: par fn(...)»
+fn all(l: [int], f: fn(int) -> int) -> List<int> { l.par_map(f) }
+fn main() { var n = 0; print(all([1, 2], |x| { n += x; n })) }

@@ -1,0 +1,2 @@
+// falla: no cabe en el tipo
+fn main() { print([9223372036854775807, 1].sum()) }

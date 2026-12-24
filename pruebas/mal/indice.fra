@@ -1,0 +1,6 @@
+// falla: posición 5 fuera de la lista
+fn main() {
+    let l = [1, 2]
+    let i = args().len() + 5
+    print(l[i])
+}

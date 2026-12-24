@@ -1,0 +1,13 @@
+// error: se usa después de que «s» desaparezca
+struct S { l: List<str> }
+fn a(mut s: S, x: str, n: int) { if n == 0 { s.l.push(x) } else { b(mut s, x, n - 1) } }
+fn b(mut s: S, x: str, n: int) { c(mut s, "", x, n) }
+fn c(mut s: S, y: str, x: str, n: int) { if n > 5 { s.l.push(y) }; a(mut s, x, n) }
+fn main() {
+    var t = S { l: [] }
+    {
+        let s = "hola".to_string()
+        a(mut t, s, 3)
+    }
+    print(t.l)
+}

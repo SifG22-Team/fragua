@@ -1,0 +1,25 @@
+// Cuenta líneas, palabras y letras, y dice las palabras más repetidas.
+//   fragua run ejemplos/contar.fra texto.txt
+fn main() -> Result<(), String> {
+    let files = args()
+    if files.is_empty() { return Err("uso: contar archivo...") }
+    var counts: Map<String, int> = Map.new()
+    for path in files {
+        let text = read_file(path)?
+        var lines = 0
+        var words = 0
+        for line in text.lines() {
+            lines += 1
+            for w in line.words() {
+                words += 1
+                counts.entry(w.to_lower(), 0) += 1
+            }
+        }
+        print("{lines:8} {words:8} {text.len():10}  {path}")
+    }
+    var top: List<(int, str)> = []
+    for (w, n) in counts { top.push((n, w)) }
+    top.sort_by(|a, b| a.0 > b.0 || a.0 == b.0 && a.1 < b.1)
+    for (n, w) in top[..min(top.len(), 5)] { print("{n:8} {w}") }
+    Ok(())
+}

@@ -1,0 +1,127 @@
+// Casos rebuscados de propiedad: mucho movimiento condicional.
+struct Item { name: String, tags: List<String> }
+enum Msg { Text(String), Many(List<Item>), Pair(String, Option<Box<Item>>), Quit }
+fn item(n: str) -> Item { Item { name: n.to_string(), tags: [n.to_upper(), "t"] } }
+fn size(m: Msg) -> int {
+    match m {
+        Text(s) => s.len(),
+        Many(l) => l.map(|i| i.tags.len()).sum(),
+        Pair(s, Some(b)) => s.len() + b.name.len(),
+        Pair(s, None) => s.len(),
+        Quit => 0,
+    }
+}
+fn eat(move m: Msg) -> String {
+    match move m {
+        Text(s) if s.len() > 3 => s,
+        Text(_) => "corto",
+        Many(l) => l.map(|i| i.name.clone()).join("+"),
+        Pair(a, Some(b)) => { let i = b.into(); "{a}/{i.name}" }
+        Pair(a, _) => a,
+        Quit => "fin",
+    }
+}
+test "mensajes" {
+    let ms = [Text("hola"), Text("ab"), Many([item("a"), item("b")]), Pair("p", Some(Box.new(item("q")))), Pair("solo", None), Quit]
+    assert(ms.map(|m| size(m)) == [4, 2, 4, 2, 4, 0])
+    let copy = ms.clone()
+    assert(copy == ms)
+    var out: List<String> = []
+    var left = ms
+    while let Some(m) = left.pop() { out.push(eat(m)) }
+    assert(out.join(" ") == "fin solo p/q a+b corto hola")
+    assert("{copy[3]}" == "Pair(\"p\", Some(Item \{ name: \"q\", tags: [\"Q\", \"t\"] \}))")
+}
+fn maybe(n: int) -> Result<String, String> { if n % 2 == 0 { Ok("n{n}") } else { Err("impar {n}") } }
+fn both(a: int, b: int) -> Result<(String, String), String> { Ok((maybe(a)?, maybe(b)?)) }
+fn first_ok(l: [int]) -> Option<String> {
+    for n in l { if let Ok(s) = maybe(n) { return Some(s) } }
+    None
+}
+test "salidas a mitad" {
+    assert(both(2, 4) == Ok(("n2", "n4")))
+    assert(both(2, 3) == Err("impar 3"))
+    assert(both(1, 3).is_err())
+    assert(first_ok([1, 3, 6, 8]) == Some("n6") && first_ok([1]).is_none())
+}
+fn three(a: String, move b: String, c: int) -> int { a.len() + b.len() + c }
+fn exits(n: int) -> Result<int, String> {
+    let s = "largo {n}"
+    let l = [maybe(2)?, "x{maybe(4)?}", maybe(n)?]
+    let it = Item { name: maybe(6)?, tags: [maybe(n - 1)?] }
+    var out = ["a".to_string(), "b"]
+    out[maybe(n)?.len() - 2] = "nuevo {maybe(n - 2)?}"
+    let r = three(maybe(8)?, s, maybe(n)?.len())
+    match Some(maybe(2)?) {
+        Some(x) if maybe(n - 3)?.len() > 0 => print(x),
+        _ => {}
+    }
+    Ok(r + l.len() + it.tags.len())
+}
+test "salir con ? desde cualquier sitio" {
+    for n in 0..8 { assert(exits(n).is_err()) }
+    var k = 0
+    for i in 0..5 { let v = ["a".to_string(), if i == 3 { break } else { "b" }]; k += v.len() }
+    assert(k == 6)
+}
+test "movimientos según el camino" {
+    var log: List<String> = []
+    for i in 0..6 {
+        let s = "s{i}"
+        if i % 2 == 0 { log.push(s) } else if i == 3 { continue }
+        if i == 5 { break }
+    }
+    assert(log == ["s0", "s2", "s4"].map(|x| x.to_string()))
+    var cur = "a".to_string()
+    for i in 0..5 {
+        let next = "{cur}{i}"
+        let old = cur
+        cur = if i == 2 { old } else { next }
+    }
+    assert(cur == "a0134")
+    let x = if log.len() > 2 { log.remove(0) } else { "nada" }
+    assert(x == "s0" && log.len() == 2)
+    let v = { let t = [1, 2, 3]; t.len() }
+    assert(v == 3)
+}
+struct Bag<T> { items: List<T>, best: Option<T> }
+impl<T> Bag<T> {
+    fn new() -> Bag<T> { Bag { items: [], best: None } }
+    fn put(mut self, move v: T) {
+        let better = match self.best { Some(b) => v > b, None => true }
+        if better { self.best = Some(v.clone()) }
+        self.items.push(v)
+    }
+    fn top(self) -> Option<&T> { match self.best { Some(b) => Some(&b), None => None } }
+}
+test "genéricos con dueño" {
+    var b: Bag<String> = Bag.new()
+    assert(b.top().is_none())
+    for w in "pera uva kiwi".words() { b.put(w.to_string()) }
+    assert(b.top().unwrap() == "uva" && b.items.len() == 3)
+    var c: Bag<(int, List<int>)> = Bag.new()
+    c.put((1, [5]))
+    c.put((1, [6]))
+    c.put((0, [9]))
+    assert(c.top().unwrap().1[0] == 6)
+}
+struct Counter { n: int, names: Map<String, List<int>> }
+impl Counter {
+    fn hit(mut self, name: str) -> &mut List<int> { self.n += 1; self.names.entry(name, []) }
+}
+test "devolver &mut" {
+    var c = Counter { n: 0, names: Map.new() }
+    c.hit("a").push(1)
+    c.hit("a").push(2)
+    c.hit("b").push(3)
+    assert(c.n == 3 && c.names["a"].sum() == 3 && c.names["b"].len() == 1)
+}
+test "fold y cierres con texto" {
+    let words = ["x", "yy", "zzz"]
+    let total = words.fold(String.new(), |acc, w| "{acc}{w}-")
+    assert(total == "x-yy-zzz-")
+    var longest = 0
+    words.each(|w| { if w.len() > longest { longest = w.len() } })
+    assert(longest == 3)
+    assert(words.any(|w| w.len() == longest) && !words.all(|w| w.is_empty()))
+}

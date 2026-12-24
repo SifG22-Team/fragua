@@ -1,0 +1,23 @@
+[package]
+name = "fragua"
+version = "0.3.0"
+edition = "2021"
+description = "Compilador del lenguaje de programación Fragua"
+license = "MIT OR Apache-2.0"
+authors = ["SifG22 <support@sifg.net>"]
+repository = "https://github.com/SifG22-Team/fragua"
+publish = false
+
+[[bin]]
+name = "fragua"
+path = "src/main.rs"
+
+# Para iterar deprisa: incremental y casi sin optimizar.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

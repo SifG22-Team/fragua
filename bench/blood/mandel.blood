@@ -1,0 +1,33 @@
+/// Con los hilos de su biblioteca y reparto dinámico de 16 en 16 filas, como los otros dos.
+namespace mandel
+
+const N: i64 = 3000
+
+pub fn row(y: i64) -> i64 {
+    let total: i64 = 0
+    for x in 0..N {
+        let cr = 2.0 * x.to_f64() / N.to_f64() - 1.5
+        let ci = 2.0 * y.to_f64() / N.to_f64() - 1.0
+        let a: f64 = 0.0
+        let b: f64 = 0.0
+        let i: i64 = 0
+        while i < 200 && a * a + b * b < 4.0 {
+            let t = a * a - b * b + cr
+            b = 2.0 * a * b + ci
+            a = t
+            i += 1
+        }
+        total += i
+    }
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let rows: Vec<i64> = []
+    for y in 0..N { rows.push(y) }
+    let total: i64 = 0
+    provide { std.tasks.PoolTasks } {
+        for t in std.tasks.par_map_dynamic(rows, 16, row) { total += t }
+    }
+    std.sys.Stdio.write_out("$total\n")?
+}

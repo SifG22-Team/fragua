@@ -1,0 +1,44 @@
+// Lo que el servidor entiende de los bytes que le llegan, sin red.
+use net
+
+fn seen(t: str) -> String {
+    match net_parse(t.bytes(), 10) {
+        NetMore(n, wait) => "falta {n} {wait}"
+        NetBad(n) => "mal {n}"
+        NetDone(q, n) => "{q.method} {q.path} [{q.query}] {q.headers.len()} {q.text()} {q.keep} {n}"
+    }
+}
+test "peticiones" {
+    assert(seen("GET /a%20b?x=%41 HTTP/1.1\r\nHost: x\r\n\r\nGET") == "GET /a b [x=%41] 1  true 38")
+    assert(seen("POST / HTTP/1.0\r\nContent-Length: 3\r\n\r\nabcd").starts_with("POST / [] 1 abc false"))
+    assert(seen("POST / HTTP/1.0\r\nContent-Length: 3\r\nExpect: 100-Continue\r\n\r\na") == "falta 63 true")
+    let whole = "GET / HTTP/1.1\r\nHost: x\r\n\r\n"
+    for i in 0..whole.len() { assert(seen(whole[..i]) == "falta {i + 1} false") }
+}
+test "lo que se rechaza" {
+    let h = "Host: x\r\n"
+    for (t, n) in [
+        ("GET / HTTP/1.1\r\n\r\n", 400), ("GET / HTTP/1.1\r\n{h}{h}\r\n", 400), ("GET / HTTP/1.1\r\nHost: x\0\r\n\r\n", 400),
+        ("GET / HTTP/1.1\nHost: x\n\n", 400), ("GET / HTTP/1.1\r\nHost: x\rA: b\r\n\r\n", 400), ("GET / HTTP/1.1\r\n{h} sigue\r\n\r\n", 400),
+        ("GET / HTTP/1.1\r\n{h}Content-Length : 3\r\n\r\n", 400), ("GET / HTTP/1.1\r\n{h}sin nada\r\n\r\n", 400),
+        ("POST / HTTP/1.1\r\n{h}Content-Length: 3\r\nContent-Length: 4\r\n\r\nabcd", 400), ("POST / HTTP/1.1\r\n{h}Content-Length: +3\r\n\r\nabc", 400),
+        ("POST / HTTP/1.1\r\n{h}Content-Length: \r\n\r\n", 400), ("POST / HTTP/1.1\r\n{h}Content-Length: 11\r\n\r\n", 413),
+        ("POST / HTTP/1.1\r\n{h}Content-Length: 9223372036854775807\r\n\r\n", 413), ("POST / HTTP/1.1\r\n{h}Content-Length: 99999999999999999999\r\n\r\n", 413),
+        ("POST / HTTP/1.1\r\n{h}transfer-encoding: chunked\r\n\r\n", 501), ("GET / HTTP/2.0\r\n{h}\r\n", 505), ("GET  / HTTP/1.1\r\n{h}\r\n", 400),
+        ("GET / HTTP/1.1 \r\n{h}\r\n", 400), ("GET x HTTP/1.1\r\n{h}\r\n", 400), ("G(T / HTTP/1.1\r\n{h}\r\n", 400), ("GET /a/../b HTTP/1.1\r\n{h}\r\n", 400),
+        ("GET /%2e%2e/b HTTP/1.1\r\n{h}\r\n", 400), ("GET /%00 HTTP/1.1\r\n{h}\r\n", 400), ("GET /%5c HTTP/1.1\r\n{h}\r\n", 400), ("GET /%4 HTTP/1.1\r\n{h}\r\n", 400),
+        ("GET / HTTP/1.1\r\n{h}{"A: b\r\n".repeat(100)}\r\n", 431), ("GET / HTTP/1.1\r\nA: {"x".repeat(40000)}", 431),
+    ] { assert(seen(t) == "mal {n}", "{t}: {seen(t)}") }
+}
+test "direcciones" {
+    assert(net_url(" HTTPS://a.b?ñ 1#x ") == Ok("https://a.b/?%C3%B1%201".to_string()))
+    assert(net_url("http://a@b").is_err() && net_url("file:///x").is_err() && net_url("http:///x").is_err() && net_url("").is_err())
+    let from = "https://a.b/c/d?e"
+    for (to, want) in [("f", "https://a.b/c/f"), ("/f", "https://a.b/f"), ("//g/f", "https://g/f"), ("?h", "https://a.b/c/d?h"), ("http://i", "http://i")] {
+        assert(net_join(from, to) == want, net_join(from, to))
+    }
+    assert(net_join("https://a.b", "f") == "https://a.b/f")
+    assert(url_encode("a b&ñ") == "a%20b%26%C3%B1" && url_decode("a%20b%26%c3%b1+", false) == Some("a b&ñ+".to_string()))
+    assert(url_decode("%", false) == None && url_decode("%4", false) == None && url_decode("%zz", false) == None)
+    assert(net_param("a=1&b=dos+%41&c", "b") == Some("dos A".to_string()) && net_param("a=1&c", "c") == Some(String.new()) && net_param("a=1", "b") == None)
+}

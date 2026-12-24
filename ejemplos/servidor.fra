@@ -1,0 +1,49 @@
+// Una lista de la compra en el navegador. Ábrela en http://localhost:8080
+//
+// Con `Server.public(8080)` en vez de `Server.open(8080)` la vería también el móvil, si está en la
+// misma red.
+use net
+
+// Lo que escriben otros nunca va tal cual a la página: podría llevar código.
+fn escape(t: str) -> String { t.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;") }
+
+fn page(items: [String]) -> String {
+    var list = String.new()
+    for i in 0..items.len() {
+        list.push_str("<li><form method=post action=/done>{escape(items[i])} <button name=n value={i}>✓</button></form>")
+    }
+    """
+    <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Compra</title>
+    <style>
+      body { font: 18px system-ui; max-width: 26em; margin: 3em auto; padding: 0 1em; background: #f5f6fa; color: #1b1f2a }
+      input, button { font: inherit; padding: .4em .8em; border: 1px solid #c9ceda; border-radius: 10px }
+      button { background: #3d6bff; border-color: #3d6bff; color: white }
+      li { margin: .6em 0 }
+    </style>
+    <h1>Compra</h1>
+    <form method=post action=/add><input name=what autofocus required maxlength=100> <button>Añadir</button></form>
+    <ul>{{list}}</ul>
+    """
+}
+
+fn main() -> Result<(), String> {
+    var server = Server.open(8080)?
+    print("http://localhost:{server.port}")
+    var items: List<String> = []
+    loop {
+        let q = server.next()
+        // Otra web abierta en el navegador no puede apuntar cosas aquí.
+        let ours = match q.header("Origin") { Some(o) => o.ends_with(q.header("Host").or("?")), None => true }
+        if q.path == "/" { q.html(page(items)) }
+        else if q.method != "POST" || !ours { q.send(404, "text/plain; charset=utf-8", "No está") }
+        else if q.path == "/add" {
+            let what = q.field("what").or(String.new())
+            if !what.trim().is_empty() && what.len() <= 500 && items.len() < 1000 { items.push(what.trim().to_string()) }
+            q.redirect("/")
+        } else if q.path == "/done" {
+            let n = q.field("n").map(|t| t.to_int().or(-1)).or(-1)
+            if n >= 0 && n < items.len() { _ = items.remove(n) }
+            q.redirect("/")
+        } else { q.send(404, "text/plain; charset=utf-8", "No está") }
+    }
+}

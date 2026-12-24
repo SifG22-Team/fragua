@@ -1,0 +1,2 @@
+// error: no se puede tocar «l» aquí: «s» (línea 2) lo está mirando y se usa más abajo
+fn main() { var l = [1, 2]; let s = l[..]; l[0] = 5; print(s) }

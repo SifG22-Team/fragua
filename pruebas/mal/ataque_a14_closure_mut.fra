@@ -1,0 +1,3 @@
+// error: «s» se pasa para cambiarlo y a la vez se usa en otro argumento
+fn call(f: fn(), s: str) { f(); print(s) }
+fn main() { var s = "a".to_string(); call(|| s.clear(), s) }

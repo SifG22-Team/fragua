@@ -1,0 +1,2 @@
+// error: no se puede tocar «b» aquí: «v» (línea 2) lo está mirando y se usa más abajo
+fn main() { var b = Box.new("a".to_string()); let v = b[..1]; b = Box.new("b"); print(v) }

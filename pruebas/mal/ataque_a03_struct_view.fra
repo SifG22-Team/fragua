@@ -1,0 +1,6 @@
+// error: no se puede tocar «t» aquí: «h» (línea 6) lo está mirando y se usa más abajo
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+fn mk(s: str) -> H { H { s } }
+fn main() { var t = "a".to_string(); let h = mk(t); t.push_str("b"); print(h.s) }

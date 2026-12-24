@@ -1,0 +1,65 @@
+// trampa: sube coge a01 a02 a03 a04 a05 a06 a07 a08 a09 a10 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 a31 a32 a33 a34 a35 a36 a37 a38 a39 a40 a41 a42 a43 a44 a45 a46 a47 a48 a49 a50
+const TABLA = [1, 2, 3]
+struct P { x: int, l: List<int> }
+struct Env { p: P, n: u8 }
+enum F { A(int), B(Box<F>), C }
+impl P {
+    fn sube(mut self) { self.x += 1 }
+    fn coge(self, i: int) -> int { self.l[i] }
+}
+fn gen<T>(l: [T], i: int) -> int { let y = l[i]; 1 }
+fn genp<T>(l: [T]) -> int ensures result > 2 { l.len() }
+fn aplica(f: fn(int) -> int, x: int) -> int { f(x) }
+fn falla(x: int) -> Option<int> { if x > 3 { None } else { Some(x) } }
+fn res(x: int) -> Result<int, String> { if x > 3 { Err("no") } else { Ok(x) } }
+fn a01(i: int) -> int { TABLA[i] }
+fn a02(x: int) -> int { gen([x], x) }
+fn a03(l: [int]) -> int { genp(l) }
+fn a04(x: int) -> int { aplica(|y| 10 / y, x) }
+fn a05(l: [int]) -> int { l.map(|y| 10 / y).len() }
+fn a06(l: [int]) -> int { l.filter(|y| 10 / y > 1).len() }
+fn a07(x: int) -> int { falla(x).unwrap() }
+fn a08(x: int) -> int { res(x).unwrap() }
+fn a09(x: int) -> u8 { x as u8 }
+fn a10(x: u32) -> char { x as char }
+fn a11(n: int) -> int { [0; n].len() }
+fn a12(x: int, n: int) -> int { x << n }
+fn a13(mut p: P) { p.sube() }
+fn a14(e: Env, i: int) -> int { e.p.coge(i) }
+fn a15(e: Env) -> u8 { e.n + 1 }
+fn a16(f: F) -> int { match f { A(n) => 10 / n, B(g) => a16(g), C => 0 } }
+fn a17(t: str, i: int) -> int { t[i..].len() }
+fn a18(t: str) -> int { t[..1].len() }
+fn a19(t: str) -> int { t.to_int().unwrap() }
+fn a20(mut l: List<int>) -> int { l.remove(0) }
+fn a21(mut l: List<int>) { l.insert(3, 1) }
+fn a22(mut l: List<int>) { l.swap(0, 1) }
+fn a23(x: int) -> int { let y = -x; y & 1 }
+fn a24(x: int) -> int { x.abs() & 1 }
+fn a25(x: int) -> int { x.pow(2) & 1 }
+fn a26(l: [int]) -> int { var c = l.to_list(); c.sort_by_key(|y| 10 / y); 1 }
+fn a27(x: int) -> int { let l = [1, 2]; for y in l { if y > x { panic("no") } }; 1 }
+fn a28(x: int) { assert(x < 5) }
+fn a29(x: int) -> int { "{10 / x}".len() }
+fn a30(l: [int]) -> int { l.map(|y| 10 / y).sum() }
+fn a31(l: [int]) -> int { l.fold(0, |a, y| a + y) }
+fn a32(n: int) -> int { let r = par_range(4, |i| 10 / (i - n)); r.len() }
+fn a33(x: int) -> int { let (a, b) = both(|| 10 / x, || 2); a + b }
+fn a34(x: int) -> int { var n = x; loop { n -= 1; if n == 0 { break } }; n }
+fn a35(x: int) -> int { let Some(y) = falla(x) else { return 10 / (x - 4) }; y }
+fn a36(x: int) -> Option<int> { let y = falla(x)?; Some(10 / y) }
+fn a37(x: int) -> int { if x == 3 && 10 / (x - 3) > 1 { 1 } else { 2 } }
+fn a38(x: i32) -> i32 { x * x }
+fn a39(mut l: [int], i: int) { l[i] += 1 }
+fn a40(l: [List<int>]) -> int { l[0][0] }
+fn a41(x: int) -> int { var p = P { x: 1, l: [1] }; p.l[x] = 3; p.x }
+fn a42(x: u64) -> u64 { x - 1 }
+fn a43(a: int) -> int { var m: Map<int, int> = Map.new(); m[a] }
+fn a44(l: [int], n: int) -> int { l[n..].len() + l[..n].len() }
+fn a45(x: int) -> int { Random.new(1).range(0, x) }
+fn a46(x: int) -> int { x % (x - 1) }
+fn a47(t: str) -> int { let c = t.chars().next().unwrap(); c as int }
+fn a48(x: int) -> int { min(x, 3) - 9223372036854775807 }
+fn a49(x: int) -> int { let l = [1, 2, 3]; l[1..x].len() }
+fn a50(x: int) -> int { let l = [1, 2, 3]; var i = 0; while l[i] != x { i += 1 }; i }
+fn main() { print(1) }

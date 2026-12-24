@@ -1,0 +1,2 @@
+// error: no se puede tocar «s» aquí: «it» (línea 2) lo está mirando y se usa más abajo
+fn main() { var s = "a b".to_string(); var it = s.words(); s.clear(); print(it.next()) }

@@ -1,0 +1,63 @@
+{
+  "name": "Fragua",
+  "scopeName": "source.fragua",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "name": "comment.line.double-slash.fragua", "match": "//.*$" },
+        { "include": "#block" },
+        { "include": "#string" },
+        { "name": "string.quoted.single.fragua", "match": "'(\\\\u\\{[0-9a-fA-F]+\\}|\\\\.|[^'\\\\])'" },
+        { "match": "\\b(fn)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)", "captures": { "1": { "name": "keyword.declaration.fragua" }, "2": { "name": "entity.name.function.fragua" } } },
+        { "match": "\\b(struct|enum|impl)\\b", "name": "keyword.declaration.fragua" },
+        { "match": "\\b(requires|ensures)\\b", "name": "keyword.control.contract.fragua" },
+        { "match": "\\b(if|else|match|while|loop|for|in|return|break|continue)\\b", "name": "keyword.control.fragua" },
+        { "match": "\\b(fn|let|var|const|test|use|extern)\\b", "name": "keyword.declaration.fragua" },
+        { "match": "\\b(mut|move|as)\\b|\\b(par|once)(?=\\s+fn\\b)", "name": "keyword.other.fragua" },
+        { "match": "\\b(true|false)\\b", "name": "constant.language.fragua" },
+        { "match": "\\b(self|result)\\b", "name": "variable.language.fragua" },
+        { "match": "\\b(0x[0-9a-fA-F_]+|0b[01_]+|[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][+-]?[0-9]+)?)\\b", "name": "constant.numeric.fragua" },
+        { "match": "\\b(int|float|bool|char|byte|str|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64)\\b", "name": "support.type.fragua" },
+        { "match": "\\b(print|eprint|write|panic|assert)(?=\\s*\\()", "name": "support.function.fragua" },
+        { "match": "\\b\\p{Lu}[\\p{L}\\p{N}_]*", "name": "entity.name.type.fragua" },
+        { "match": "[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()", "name": "entity.name.function.fragua" },
+        { "match": "->|=>|\\.\\.|[-+*%]%|as%|==|!=|<=|>=|&&|\\|\\||[-+*/%&|^!<>=?]", "name": "keyword.operator.fragua" }
+      ]
+    },
+    "block": {
+      "name": "string.quoted.triple.fragua",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "patterns": [
+        {
+          "name": "meta.embedded.expression.fragua",
+          "contentName": "source.fragua",
+          "begin": "\\{\\{",
+          "end": "\\}\\}",
+          "beginCaptures": { "0": { "name": "punctuation.definition.template-expression.begin.fragua" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.template-expression.end.fragua" } },
+          "patterns": [{ "include": "#braces" }, { "include": "#code" }]
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.fragua",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.fragua", "match": "\\\\(u\\{[0-9a-fA-F]+\\}|.)|\\{\\{|\\}\\}" },
+        {
+          "name": "meta.embedded.expression.fragua",
+          "contentName": "source.fragua",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": { "0": { "name": "punctuation.definition.template-expression.begin.fragua" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.template-expression.end.fragua" } },
+          "patterns": [{ "include": "#braces" }, { "include": "#code" }]
+        }
+      ]
+    },
+    "braces": { "begin": "\\{", "end": "\\}", "patterns": [{ "include": "#braces" }, { "include": "#code" }] }
+  }
+}

@@ -1,0 +1,5 @@
+// error: ¿querías decir «total»?
+fn main() {
+    let total = 1
+    print(totl)
+}

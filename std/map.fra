@@ -1,0 +1,201 @@
+// Diccionario y conjunto. Recorren sus elementos en el orden en que se añadieron
+// (borrar uno pone el último en su sitio).
+
+struct __Entry<K, V> { hash: u64, key: K, value: V }
+// `table` guarda, por casilla, 32 bits del hash y 32 de posición + 1; 0 es vacía.
+struct Map<K, V> { items: List<__Entry<K, V>>, table: List<u64>, mask: int }
+
+impl<K, V> Map<K, V> {
+    fn new() -> Map<K, V> { Map { items: [], table: [], mask: -1 } }
+    fn len(self) -> int { self.items.len }
+    fn is_empty(self) -> bool { self.items.len == 0 }
+    fn clear(mut self) {
+        self.items.clear()
+        self.table.fill(0)
+    }
+
+    // Casilla de la clave, o -1.
+    fn slot<Q>(self, key: Q, h: u64) -> int {
+        if self.mask < 0 { return -1 }
+        let t = self.table.ptr
+        let e = self.items.ptr
+        var i = h as% int & self.mask
+        loop {
+            let s = t[i]
+            if s == 0 { return -1 }
+            if s >> 32 == h >> 32 {
+                let k = (s & 0xFFFFFFFF) as% int -% 1
+                if e[k].key == key { return i }
+            }
+            i = (i +% 1) & self.mask
+        }
+    }
+    fn place(mut self, h: u64, k: int) {
+        let t = self.table.ptr
+        var i = h as% int & self.mask
+        while t[i] != 0 { i = (i +% 1) & self.mask }
+        t[i] = (h >> 32) << 32 | (k +% 1) as% u64
+    }
+    fn resize(mut self, n: int) {
+        if n > 2147483648 { __full("Map: too big") }
+        self.table = [0; n]
+        self.mask = n -% 1
+        for k in 0..self.items.len { self.place(self.items.ptr[k].hash, k) }
+    }
+    fn add(mut self, h: u64, move key: K, move value: V) {
+        let k = self.items.len
+        // `resize` no deja pasar de 2^31 casillas: estas cuentas siempre caben.
+        if (k +% 1) *% 8 > (self.mask +% 1) *% 5 { self.resize(max(8, (self.mask +% 1) *% 2)) }
+        self.place(h, k)
+        self.items.push(__Entry { hash: h, key: key, value: value })
+    }
+    fn index<Q>(self, key: Q) -> int {
+        let i = self.slot(key, __hash(key, 0))
+        if i < 0 { -1 } else { (self.table.ptr[i] & 0xFFFFFFFF) as% int -% 1 }
+    }
+
+    fn contains<Q>(self, key: Q) -> bool { self.index(key) >= 0 }
+    fn get<Q>(self, key: Q) -> Option<&V> {
+        let k = self.index(key)
+        if k < 0 { return None }
+        Some(&self.items.ptr[k].value)
+    }
+    // Lo que hay detrás de m[clave].
+    fn at<Q>(self, key: Q) -> &V {
+        let k = self.index(key)
+        if k < 0 { panic("Map: no key {key}") }
+        &self.items.ptr[k].value
+    }
+    // El valor de la clave, para cambiarlo; si no está, antes se añade `start`.
+    fn entry<Q>(mut self, key: Q, move start: V) -> &mut V {
+        let h = __hash(key, 0)
+        let i = self.slot(key, h)
+        var k = self.items.len
+        if i < 0 {
+            self.add(h, __own<K>(key), start)
+        } else {
+            k = (self.table.ptr[i] & 0xFFFFFFFF) as% int -% 1
+        }
+        self.items.ptr[k].value
+    }
+    // Guarda el valor y devuelve el anterior, si lo había.
+    fn insert(mut self, move key: K, move value: V) -> Option<V> {
+        let h = __hash(key, 0)
+        let i = self.slot(key, h)
+        if i < 0 {
+            self.add(h, key, value)
+            return None
+        }
+        let k = (self.table.ptr[i] & 0xFFFFFFFF) as% int -% 1
+        Some(replace(mut self.items.ptr[k].value, value))
+    }
+    fn remove<Q>(mut self, key: Q) -> Option<V> {
+        let start = self.slot(key, __hash(key, 0))
+        if start < 0 { return None }
+        let t = self.table.ptr
+        let k = (t[start] & 0xFFFFFFFF) as% int -% 1
+        // Cierra el hueco adelantando las casillas siguientes.
+        var hole = start
+        var j = (start +% 1) & self.mask
+        while t[j] != 0 {
+            let home = self.items.ptr[(t[j] & 0xFFFFFFFF) as% int -% 1].hash as% int & self.mask
+            if ((j -% home) & self.mask) >= ((j -% hole) & self.mask) {
+                t[hole] = t[j]
+                hole = j
+            }
+            j = (j +% 1) & self.mask
+        }
+        t[hole] = 0
+        // El último elemento pasa a ocupar la posición k.
+        let last = self.items.len - 1
+        if k != last {
+            var i = self.items.ptr[last].hash as% int & self.mask
+            while (t[i] & 0xFFFFFFFF) as% int != last + 1 { i = (i +% 1) & self.mask }
+            t[i] = (t[i] >> 32) << 32 | (k + 1) as% u64
+        }
+        let e = self.items.swap_remove(k)
+        let v = __take(e.value)
+        __drop(e.key)
+        __forget(e)
+        Some(v)
+    }
+
+    fn iter(self) -> MapIter<K, V> { MapIter { items: self.items, i: 0 } }
+    fn keys(self) -> List<&K> {
+        var l: List<&K> = List.with_capacity(self.len())
+        for i in 0..self.len() { l.push(&self.items.ptr[i].key) }
+        l
+    }
+    fn values(self) -> List<&V> {
+        var l: List<&V> = List.with_capacity(self.len())
+        for i in 0..self.len() { l.push(&self.items.ptr[i].value) }
+        l
+    }
+    fn eq(self, other: Map<K, V>) -> bool {
+        if self.len() != other.len() { return false }
+        for (k, v) in self {
+            match other.get(k) {
+                Some(w) => { if v != w { return false } }
+                None => return false,
+            }
+        }
+        true
+    }
+    fn show(self, mut out: String) {
+        out.push_str("\{")
+        var first = true
+        for (k, v) in self {
+            if !first { out.push_str(", ") }
+            first = false
+            __show(out, k)
+            out.push_str(": ")
+            __show(out, v)
+        }
+        out.push_str("\}")
+    }
+}
+
+struct MapIter<K, V> { items: [__Entry<K, V>], i: int }
+impl<K, V> MapIter<K, V> {
+    fn next(mut self) -> Option<(&K, &V)> {
+        if self.i >= self.items.len() { return None }
+        let p = __ptr(self.items)
+        let i = self.i
+        self.i = i +% 1
+        Some((&p[i].key, &p[i].value))
+    }
+}
+
+struct Set<T> { map: Map<T, ()> }
+impl<T> Set<T> {
+    fn new() -> Set<T> { Set { map: Map.new() } }
+    fn len(self) -> int { self.map.len() }
+    fn is_empty(self) -> bool { self.map.len() == 0 }
+    fn clear(mut self) { self.map.clear() }
+    // Devuelve true si no estaba.
+    fn add(mut self, move v: T) -> bool { self.map.insert(v, ()).is_none() }
+    fn contains<Q>(self, v: Q) -> bool { self.map.contains(v) }
+    fn remove<Q>(mut self, v: Q) -> bool { self.map.remove(v).is_some() }
+    fn iter(self) -> SetIter<T> { SetIter { items: self.map.items, i: 0 } }
+    fn eq(self, other: Set<T>) -> bool { self.map == other.map }
+    fn show(self, mut out: String) {
+        out.push_str("\{")
+        var first = true
+        for k in self {
+            if !first { out.push_str(", ") }
+            first = false
+            __show(out, k)
+        }
+        out.push_str("\}")
+    }
+}
+struct SetIter<T> { items: [__Entry<T, ()>], i: int }
+impl<T> SetIter<T> {
+    fn next(mut self) -> Option<&T> {
+        if self.i >= self.items.len() { return None }
+        let p = __ptr(self.items)
+        let i = self.i
+        self.i = i +% 1
+        Some(&p[i].key)
+    }
+}

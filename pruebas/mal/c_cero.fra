@@ -1,0 +1,3 @@
+// falla: un texto para C no puede llevar dentro el carácter 0
+extern fn atoi(t: str) -> i32
+fn main() { print(atoi("1\u{0}2")) }

@@ -1,0 +1,48 @@
+{
+  "name": "fragua",
+  "displayName": "Fragua",
+  "description": "%description%",
+  "version": "0.3.0",
+  "publisher": "sifg22",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/SifG22-Team/fragua" },
+  "bugs": { "email": "support@sifg.net" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:fragua"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": "limited", "description": "%untrusted%" },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      { "id": "fragua", "aliases": ["Fragua", "fragua"], "extensions": [".fra"], "configuration": "./language-configuration.json" }
+    ],
+    "grammars": [
+      { "language": "fragua", "scopeName": "source.fragua", "path": "./syntaxes/fragua.tmLanguage.json" },
+      { "scopeName": "markdown.fragua.codeblock", "path": "./syntaxes/markdown.json", "injectTo": ["text.html.markdown"], "embeddedLanguages": { "meta.embedded.block.fragua": "fragua" } }
+    ],
+    "commands": [
+      { "command": "fragua.ejecutar", "title": "%run%", "category": "Fragua", "icon": "$(play)" },
+      { "command": "fragua.probar", "title": "%test%", "category": "Fragua" },
+      { "command": "fragua.demostrar", "title": "%prove%", "category": "Fragua" },
+      { "command": "fragua.reiniciar", "title": "%restart%", "category": "Fragua" }
+    ],
+    "menus": {
+      "editor/title/run": [{ "command": "fragua.ejecutar", "when": "resourceLangId == fragua", "group": "navigation" }],
+      "commandPalette": [
+        { "command": "fragua.ejecutar", "when": "resourceLangId == fragua" },
+        { "command": "fragua.probar", "when": "resourceLangId == fragua" },
+        { "command": "fragua.demostrar", "when": "resourceLangId == fragua" }
+      ]
+    },
+    "configuration": {
+      "title": "Fragua",
+      "properties": {
+        "fragua.ruta": { "type": "string", "default": "", "scope": "machine", "description": "%path%" }
+      }
+    }
+  }
+}

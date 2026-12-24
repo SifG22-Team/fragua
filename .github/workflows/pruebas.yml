@@ -1,0 +1,46 @@
+# Pasa la batería en Linux (x64 y ARM64). A mano, desde Actions («Run workflow»), o al subir
+# cambios a main que no sean solo documentación. No publica nada.
+name: Pruebas en Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md', 'editores/**', 'bench/**', '.github/workflows/medir.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: '1.99.1'
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      - run: clang --version
+      - run: cargo test --locked
+        timeout-minutes: 6
+      - run: cargo build --release --locked
+      - run: target/release/fragua run ejemplos/hola.fra
+      - run: target/release/fragua prove ejemplos/demostrar.fra
+      # Busca mentiras del demostrador; cada vez con otra semilla.
+      - run: FRAGUA=target/release/fragua python3 pruebas/azar/azar.py 60 ${{ github.run_number }}
+      # Y agujeros en el control de memoria.
+      - run: FRAGUA=target/release/fragua python3 pruebas/azar/memoria.py 60 ${{ github.run_number }}

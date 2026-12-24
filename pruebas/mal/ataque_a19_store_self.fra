@@ -1,0 +1,6 @@
+// error: una vista («h») de «t» se usa después de que «t» desaparezca
+struct N { name: String, v: int }
+struct H { s: str }
+struct HL { l: List<str> }
+impl H { fn set(mut self, x: str) { self.s = x } }
+fn main() { var h = H { s: "" }; { let t = "a".to_string(); h.set(t) }; print(h.s) }

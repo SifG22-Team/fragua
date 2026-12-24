@@ -1,0 +1,20 @@
+// trampa: a d e f g h
+struct P { x: i32, y: i32 }
+extern "puente.c" {
+    fn mide(t: str) -> i32 ensures result >= 0
+    fn llena(mut l: [u8], n: int) -> int requires n <= l.len() ensures result >= 0 && result <= n
+    fn mueve(mut p: P)
+    fn borra(t: str)
+    fn raro(n: int) -> int requires n * n > 5
+}
+fn a(t: str) -> int { mide(t) as int + 1 }
+fn b() -> int { mide("hola") as int + 1 }
+fn c(mut l: [u8]) -> int { let n = llena(mut l, l.len()); l[..n].len() }
+fn d(mut l: [u8]) -> int { llena(mut l, l.len() + 1) }
+fn e() -> i32 { var p = P { x: 1, y: 2 }; mueve(mut p); 10 / p.x }
+fn f() { borra("a\u{0}b") }
+fn g(n: int) -> int { raro(n) }
+fn h() -> int { let r = raro(3); 10 / r }
+fn i(n: int) -> int ensures result >= 0 { mide("x") as int }
+fn j(x: int) -> int { if x > 0 { borra("x") }; 7 / 2 }
+fn main() { print(b()) }

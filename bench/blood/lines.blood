@@ -1,0 +1,26 @@
+namespace lines
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let path = std.path.join(std.sys.temp_dir(), "blood-lineas.txt")
+    let text = std.bytes.Bytes.new()
+    for i in 0..1000000 {
+        let n = i.to_i64()
+        text.push_i64(n)
+        text.push_byte(' ')
+        text.push_i64(n * 7 % 1000)
+        text.push_byte('\n')
+    }
+    std.sys.Fs.write(path, text.into_vec())?
+    let back = std.sys.Fs.read_text(path)?
+    std.sys.Fs.remove(path)?
+    let total: i64 = 0
+    for line in back.lines_views() {
+        for w in line.words_views() { total += std.num.parse_i64(w)? }
+    }
+    let out = std.io.StdoutWriter.new()
+    for i in 0..300000 {
+        let n = i.to_i64()
+        out.write_str("$n: $total\n")?
+    }
+    out.finish()?
+}

@@ -1,0 +1,26 @@
+fn media(a: int, b: int) -> int requires a >= 0 && b >= a { a + (b - a) / 2 }
+fn acota(x: int, lo: int, hi: int) -> int { if x < lo { lo } else if x > hi { hi } else { x } }
+fn divide(a: int, b: int) -> int { if b > 0 { a / b } else { 0 } }
+fn resto(a: int, b: int) -> int { if b != 0 && b != -1 { a % b } else { 0 } }
+fn cuadrado(x: int) -> int { if x > -3000 && x < 3000 { x * x } else { 0 } }
+fn cubo(x: i32) -> int { let y = x as int; y * y / 2 }
+fn signo(x: int) -> int { if x > 0 { 1 } else if x < 0 { -1 } else { 0 } }
+fn abso(x: int) -> int { if x < 0 && x > -1000 { -x } else { 0 } }
+fn estrecho(x: int) -> u8 { if x >= 0 && x < 256 { x as u8 } else { 0 } }
+fn bits(x: u64) -> int { var n = 0; var y = x; while y != 0 { n += 1; y = y >> 1 }; n }
+fn mezcla(x: u64, k: int) -> u64 { x << ((k & 31) as u64) | x >> 3 }
+fn suma_hasta(n: int) -> int { var s = 0; for i in 0..min(n, 1000) { s += i }; s }
+fn cuadrados(n: int) -> int { var s = 0; for i in 1..=min(n, 500) { s += i * i }; s }
+fn escalera(n: int) -> int { var a = 0; var b = 10; while a < b { a += 1; b -= 1 }; 100 / (a + b - 9) }
+fn collatz(n: int) -> int { var x = n; var c = 0; while x > 1 && c < 99 { if x % 2 == 0 { x /= 2 } else { x = x *% 3 +% 1 }; c += 1 }; c }
+fn mcd(a: int, b: int) -> int requires a >= 0 && b >= 0 { var x = a; var y = b; while y > 0 { let t = x % y; x = y; y = t }; x }
+fn usa_mcd(a: int, b: int) -> int { if a > 0 && b > 0 { mcd(a, b) } else { mcd(1, 2) } }
+fn dado(n: int) -> int { var r = Random.new(n); 60 / (r.range(1, 7)) }
+fn maximo(a: int, b: int) -> int { let m = max(a, b); if m > 10 { m - 10 } else { 0 } }
+fn decimal(x: f64) -> bool { x * 2.0 > 1.0 }
+fn pequeno(x: u8) -> u8 { if x > 9 { x - 10 } else { x + 48 } }
+fn letra(c: char) -> int { if c >= 'a' && c <= 'z' { (c as int - 97) * 2 } else { 0 } }
+fn tabla(x: int) -> int { let t = [1, 2, 4, 8]; t[x & 3] }
+fn logico(a: bool, b: int) -> int { if a || b > 5 { if !a { 100 / (b - 5) } else { 1 } } else { 2 } }
+fn cadena(a: int) -> int { let b = a & 15; let c = b * 3 + 1; let d = 1000 / c; d - 21 }
+fn main() { print(media(1, 5) + acota(3, 1, 2) + bits(9) + usa_mcd(4, 6)) }

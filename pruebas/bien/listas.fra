@@ -1,0 +1,122 @@
+struct User { name: String, age: int }
+fn users() -> List<User> {
+    [User { name: "Ana", age: 31 }, User { name: "Luis", age: 25 }, User { name: "Eva", age: 40 }]
+}
+test "básico" {
+    var l = [3, 1, 2]
+    l.push(9)
+    assert(l.len() == 4 && l[3] == 9)
+    assert(l.pop() == Some(9))
+    l[0] = 7
+    l[1] += 10
+    assert(l == [7, 11, 2])
+    l.insert(1, 5)
+    assert(l == [7, 5, 11, 2])
+    assert(l.remove(0) == 7)
+    assert("{l}" == "[5, 11, 2]")
+    assert(l.sum() == 18 && l.contains(11) && l.index_of(2) == Some(2))
+    l.clear()
+    assert(l.is_empty() && l.pop() == None)
+    let z = [0; 5]
+    assert(z.len() == 5 && z.all(|x| x == 0))
+}
+test "con textos dentro" {
+    var us = users()
+    us.push(User { name: "Pau", age: 19 })
+    let names = us.map(|u| u.name.clone())
+    assert(names.join(", ") == "Ana, Luis, Eva, Pau")
+    us.sort_by(|a, b| a.age < b.age)
+    assert(us[0].name == "Pau" && us[3].name == "Eva")
+    for mut u in us { u.age += 1; u.name.push('!') }
+    assert(us[0].name == "Pau!" && us[0].age == 20)
+    let old = us.filter(|u| u.age > 30)
+    assert(old.len() == 2)
+    us.retain(|u| u.name.starts_with("L"))
+    assert(us.len() == 1 && us[0].name == "Luis!")
+    let copy = us.clone()
+    us.clear()
+    assert(copy[0] == User { name: "Luis!", age: 26 })
+}
+test "trozos" {
+    var l = [1, 2, 3, 4, 5, 6]
+    let mid = l[1..4]
+    assert(mid.len() == 3 && mid[0] == 2 && mid.sum() == 9)
+    assert(l[..2] == [1, 2] && l[4..] == [5, 6] && l[1..=1].len() == 1)
+    double(mut l[2..])
+    assert(l == [1, 2, 6, 8, 10, 12])
+    double(mut l)
+    assert(l[0] == 2)
+    l.reverse()
+    assert(l[0] == 24)
+    l.swap(0, 5)
+    assert(l[0] == 2 && l[5] == 24)
+    assert(max_of(l) == 24)
+}
+fn double(mut v: [int]) { for i in 0..v.len() { v[i] *= 2 } }
+fn max_of(v: [int]) -> int { v.max().unwrap() }
+test "ordenar" {
+    var r = Random.new(7)
+    for n in [0, 1, 2, 5, 20, 21, 100, 1000, 5000] {
+        for kind in 0..5 {
+            var l: List<int> = []
+            for i in 0..n {
+                l.push(match kind { 0 => r.range(-1000, 1000), 1 => i, 2 => n - i, 3 => r.range(0, 3), _ => 7 })
+            }
+            let before = l.sum()
+            l.sort()
+            for i in 1..n { assert(l[i - 1] <= l[i], "mal ordenada: {n} {kind}") }
+            assert(l.sum() == before)
+        }
+    }
+    var w = ["pera", "uva", "kiwi", "ana"].map(|s| s.to_string())
+    w.sort()
+    assert("{w}" == "[\"ana\", \"kiwi\", \"pera\", \"uva\"]")
+    assert([1, 3, 5].binary_search(3) == Ok(1) && [1, 3, 5].binary_search(4) == Err(2))
+}
+test "listas de listas" {
+    var g: List<List<int>> = []
+    for i in 0..4 { g.push([i; 3]) }
+    g[2][1] = 50
+    assert(g[2] == [2, 50, 2])
+    assert(g.map(|f| f.sum()) == [0, 3, 54, 9])
+    let row = g[3]
+    assert(row.len() == 3)
+    g[0].push(1)
+    assert(g[0].len() == 4)
+    assert([[1, 2], [1]] > [[1], [5]])
+}
+test "vistas" {
+    let us = users()
+    let first = us[0]
+    assert(first.name == "Ana")
+    var oldest = us[0]
+    for u in us { if u.age > oldest.age { oldest = u } }
+    assert(oldest.name == "Eva")
+    assert(us.find(|u| u.age < 30).unwrap().name == "Luis")
+    var short: List<str> = []
+    for u in us { if u.name.len() == 3 { short.push(u.name) } }
+    assert(short == ["Ana", "Eva"])
+}
+test "ordenar todos los tamaños, también con un orden absurdo" {
+    var r = Random.new(11)
+    for n in 0..140 {
+        var l: List<int> = []
+        for _ in 0..n { l.push(r.range(0, 50)) }
+        var t = l.map(|x| "{x:03}")
+        let sum = l.sum()
+        l.sort()
+        t.sort()
+        for i in 1..n { assert(l[i - 1] <= l[i] && t[i - 1] <= t[i], "tamaño {n}") }
+        assert(l.sum() == sum && t == l.map(|x| "{x:03}"))
+    }
+    // Un «menor que» sin sentido puede desordenar, pero nunca romper la memoria.
+    for n in [5, 9, 17, 32, 33, 300] {
+        var t = [0; n].map(|_| "x{r.range(0, 99)}")
+        t.sort_by(|a, b| a.len() * 7 % 3 <= b.len())
+        t.sort_by(|a, b| r.range(0, 2) == 0)
+        assert(t.len() == n)
+        var l = [1; n]
+        l.sort_by(|a, b| r.range(0, 2) == 0)
+        assert(l.sum() == n)
+    }
+}

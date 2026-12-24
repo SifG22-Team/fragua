@@ -1,0 +1,2 @@
+// error: no se puede tocar «m» aquí: «r» (línea 2) lo está mirando y se usa más abajo
+fn main() { var m: Map<int, String> = Map.new(); m[1] = "a"; let r = m.get(1); m[2] = "b"; print(r) }

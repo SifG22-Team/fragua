@@ -1,0 +1,7 @@
+// error: el drop de «d» podría mirar un valor temporal que ya no existe: guárdalo antes en una variable
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn mk() -> String { "a" }
+fn main() { var d = D { s: "" }; d.s = mk() }

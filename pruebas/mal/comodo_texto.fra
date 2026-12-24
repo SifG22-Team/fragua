@@ -1,0 +1,7 @@
+// error: envuélvelo en Text(x.to_string())
+use json
+fn main() {
+    var o = Json.object()
+    o.set("id", "cinco")
+    print(o)
+}

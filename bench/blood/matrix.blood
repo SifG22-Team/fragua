@@ -1,0 +1,23 @@
+namespace matrix
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 500
+    let a: Vec<f64> = []
+    let b: Vec<f64> = []
+    for i in 0..n * n {
+        a.push((i % 7).to_f64())
+        b.push((i % 5).to_f64())
+    }
+    let c: Vec<f64> = Vec.filled(n * n, 0.0)
+    for _ in 0..4 {
+        for i in 0..n {
+            for k in 0..n {
+                let x = a[i * n + k]
+                for j in 0..n { c[i * n + j] += x * b[k * n + j] }
+            }
+        }
+    }
+    let t: f64 = 0.0
+    for x in c { t += x }
+    std.sys.Stdio.write_out("${std.text.fmt_f64_fixed(t, 1)}\n")?
+}

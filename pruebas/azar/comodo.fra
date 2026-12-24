@@ -1,0 +1,15 @@
+// Semillas: sacar de un Option lo que se copia, y errores que se convierten solos.
+struct P { l: List<int>, pos: int }
+fn peek(p: P) -> Option<int> { p.l.get(p.pos) }
+fn near(p: P, d: int) -> int { match peek(p) { Some(v) => if v < 1000 && v > -1000 { v + d % 10 } else { 0 }, None => 0 } }
+fn pick(l: [int], i: int) -> Result<int, String> {
+    let v: Option<int> = l.get(i)
+    let n = v.ok_or("no hay")?
+    Ok(n / 2)
+}
+fn total(l: [int]) -> int {
+    var t = 0
+    for i in 0..l.len() { match pick(l, i) { Ok(v) => { t = t +% v }, Err(_) => return -1 } }
+    t
+}
+fn main() { print(near(P { l: [1, 2], pos: 1 }, 3), total([4, 6])) }

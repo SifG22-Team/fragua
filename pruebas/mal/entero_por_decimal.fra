@@ -1,0 +1,4 @@
+// error: esperaba f64 y esto es int
+fn main() {
+    for i in 0..3 { print(2.5 * i) }
+}

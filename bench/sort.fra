@@ -1,0 +1,9 @@
+fn main() {
+    var r = Random.new(9)
+    for _ in 0..3 {
+        var l: List<int> = []
+        for _ in 0..5000000 { l.push((r.next() >> 1) as int) }
+        l.sort()
+        print("{l[0]} {l[2500000]} {l[4999999]}")
+    }
+}

@@ -1,0 +1,6 @@
+target/
+*.exe
+*.ll
+*.pdb
+.fragua/
+*.vsix

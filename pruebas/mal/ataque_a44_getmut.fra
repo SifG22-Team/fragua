@@ -1,0 +1,2 @@
+// error: no se puede tocar «m» mientras el bucle lo está recorriendo
+fn main() { var m: Map<int, List<int>> = Map.new(); m[1] = [1]; for x in m[1] { m.remove(1); print(x) } }

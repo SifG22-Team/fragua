@@ -1,0 +1,27 @@
+namespace words
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let r = random.Random { state: 42 }
+    let buf = std.bytes.Bytes.new()
+    for _ in 0..3000000 {
+        let a = r.range(0, 300)
+        let b = r.range(0, 300)
+        buf.push_byte('w')
+        buf.push_i64(a * b / 7)
+        buf.push_byte(' ')
+    }
+    let text = buf.into_str()?
+    let counts: Map<str, i64> = Map.new()
+    for w in text.words_views() {
+        counts.update_or_insert_str(w, { => 1 }, { n => n += 1 })
+    }
+    let all: Vec<(str, i64)> = counts.entries()
+    all.sort_unstable_by { a, b =>
+        match b.1.cmp(a.1) {
+            .Equal => a.0.cmp(b.0),
+            o => o,
+        }
+    }
+    std.sys.Stdio.write_out("${counts.len()}\n")?
+    for i in 0..10 { std.sys.Stdio.write_out("${all[i].0} ${all[i].1}\n")? }
+}

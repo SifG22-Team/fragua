@@ -1,0 +1,2 @@
+// error: esto es una vista de «t», que desaparece aquí: usa .to_string() o .clone() para quedarte con una copia
+fn main() { let r = ["a"].fold("", |a, b| { let t = "{a}{b}"; t[..] }); print(r) }

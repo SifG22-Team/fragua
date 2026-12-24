@@ -1,0 +1,3 @@
+// error: «rt_free» es de Fragua por dentro
+extern fn rt_free(p: int, n: int)
+fn main() { rt_free(1, 1) }

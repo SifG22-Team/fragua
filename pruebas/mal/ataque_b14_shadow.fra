@@ -1,0 +1,6 @@
+// error: no se puede tocar «s» aquí: «v» (línea 6) lo está mirando y se usa más abajo
+struct H { s: str }
+struct D { s: str }
+impl D { fn drop(mut self) { print(self.s) } }
+fn eat(move s: String) {}
+fn main() { let s = "a".to_string(); let v = s[..]; let s2 = s; print(v); print(s2) }

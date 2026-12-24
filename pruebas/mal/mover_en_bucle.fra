@@ -1,0 +1,6 @@
+// error: ya se había movido en la vuelta anterior
+fn eat(move s: String) { print(s) }
+fn main() {
+    let a = "x".to_string()
+    for _ in 0..2 { eat(a) }
+}

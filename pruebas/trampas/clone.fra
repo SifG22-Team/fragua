@@ -1,0 +1,5 @@
+// trampa: f main
+struct A { n: int }
+impl A { fn clone(self) -> A { A { n: 10 / self.n } } }
+fn f(n: int) -> int { let a = A { n: n }; let b = a.clone(); b.n }
+fn main() { print(f(0)) }
