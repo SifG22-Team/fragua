@@ -38,7 +38,6 @@ We measure how far we are. "Today" is version 0.3, on the 17 programs in [ejempl
 | **Reach:** functions it has an answer for | 41 of 41 | **27 of 41** |
 | **Detail:** individual checks covered | 167 of 167 | **124 of 167** (74 %) |
 | **Time:** proving, if compiling takes 1 | 1 | about **4** |
-| **Trust:** who reviews the proofs | a small, independent checker | nobody yet |
 
 The 27 answers are **12** functions proven, **7** that take and read nothing and were checked by running them in full, and **8**
 with a bug and the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from

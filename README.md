@@ -42,7 +42,7 @@ cueste nada pedirlo. Eso es lo que Fragua persigue.
 
 ### Cómo sabremos si hemos llegado
 
-Una meta que no se mide no compromete a nada, así que la dividimos en cinco partes. «Hoy» es la versión 0.3, en los 17
+Una meta que no se mide no compromete a nada, así que la dividimos en cuatro partes. «Hoy» es la versión 0.3, en los 17
 programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están:
 
 | | Meta | Hoy |
@@ -51,7 +51,6 @@ programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están:
 | **Alcance:** funciones sobre las que da una respuesta | 41 de 41 | **27 de 41** |
 | **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **124 de 167** (74 %) |
 | **Tiempo:** cuánto tarda en demostrar, si compilar tarda 1 | 1 | alrededor de **4** |
-| **Confianza:** quién revisa las demostraciones | un verificador pequeño e independiente | nadie todavía |
 
 Las 27 respuestas son de tres clases: **12** funciones demostradas, **7** que no reciben ni leen nada y se han comprobado
 ejecutándolas enteras, y **8** con un fallo y los valores que lo provocan. En las otras 14, Fragua dice que no lo sabe.
@@ -72,12 +71,10 @@ Turing. La respuesta «no lo sé» existirá siempre. Lo que buscamos es que sea
 
 1. **Cerrar el hueco.** Que descubra por su cuenta lo que un `struct` cumple siempre y entre qué límites están los elementos de
    una lista o de un mapa. Ahí se queda hoy buena parte de lo que no responde.
-2. **Demostraciones con recibo.** Que cada demostración quede escrita y la revise un verificador pequeño e independiente. Así
-   bastaría con confiar en ese verificador, y no en todo el demostrador.
-3. **Demostrado y, por eso, más rápido.** Con recibo, las comprobaciones ya demostradas se podrán quitar del programa sin
-   peligro. Hoy las de memoria se quedan siempre, por prudencia.
-4. **Afirmaciones sobre todos los elementos.** Poder demostrar que `sort` ordena, y no solo que no se detiene.
-5. **Fragua demostrada con Fragua.** Primero su biblioteca y después el propio verificador.
+2. **Demostrado y, por eso, más rápido.** Quitar del programa las comprobaciones que ya están demostradas, porque sobran. Hoy
+   las de memoria se quedan siempre, por prudencia.
+3. **Afirmaciones sobre todos los elementos.** Poder demostrar que `sort` ordena, y no solo que no se detiene.
+4. **Fragua demostrada con Fragua.** Empezando por su propia biblioteca.
 
 ## Un ejemplo
 
