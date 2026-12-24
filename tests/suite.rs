@@ -81,7 +81,7 @@ fn demostrar() {
 /// Los ejemplos de la guía: los normales valen y los marcados «error» se rechazan.
 #[test]
 fn guia() {
-    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/guia.md")).unwrap().replace('\r', "");
+    let text = ["guia", "metodo"].map(|n| std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("docs/{n}.md"))).unwrap()).concat().replace('\r', "");
     let tmp = Tmp::new("guia");
     let d = tmp.0.clone();
     let mut v = vec![];

@@ -7,7 +7,7 @@ La primera versión pública. Fragua sigue siendo experimental: el lenguaje pued
 **Lo nuevo**
 
 - **Internet** con `use net`: `Http.get(url)?`, y un servidor en un bucle normal. Está demostrado que
-  nada de lo que envíe un desconocido puede pararlo.
+  nada de lo que envíe un desconocido puede pararlo, si la parte en C que habla con el sistema cumple.
 - **JSON** con `use json`, también demostrado entero.
 - **Ventanas** con `use window` (de momento, solo en Windows): botones, casillas, texto y dibujo.
 - **Librerías de C** con `extern "sqlite3" fn …`, con contratos que se comprueban al ir y al volver.
