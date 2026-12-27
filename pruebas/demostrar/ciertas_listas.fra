@@ -38,3 +38,21 @@ fn si_al_reves(l: [int]) requires !(any i in 0..l.len() { l[i] > 9 }) ensures al
 struct Hueco { hay: bool, n: int }
 fn si_campos(mut l: List<Hueco>, i: int) requires i >= 0 && i < l.len() ensures l[i].hay && all j in 0..l.len() { j == i || l[j].n == old(l)[j].n } { l[i].hay = true }
 fn si_patron(l: [(int, bool)], i: int) -> int requires i >= 0 && i < l.len() && all (n, b) in l { n > 0 || b } ensures result != 0 { if l[i].1 { 1 } else { l[i].0 } }
+// `for mut`, y las funciones de la biblioteca que reciben otra.
+struct PtC { x: int, y: int }
+struct Caja { l: List<int>, n: int }
+fn si_for_mut(mut l: List<int>) ensures all x in l { x == 0 } { for mut x in l { x = 0 } }
+fn si_for_suma(mut l: List<int>) requires all x in l { x >= 0 && x < 9 } ensures all x in l { x > 0 } { for mut x in l { x += 1 } }
+fn si_for_campo(mut c: Caja) ensures all x in c.l { x == 3 } { for mut x in c.l { x = 3 } }
+fn si_for_pt(mut l: List<PtC>) ensures all p in l { p.x == 1 } { for mut p in l { p.x = 1 } }
+fn si_for_if(mut l: List<int>) ensures all x in l { x >= 0 } { for mut x in l { if x < 0 { x = 0 } } }
+fn si_for_viejo(mut l: List<int>) requires all x in l { x < 100 } ensures all i in 0..l.len() { l[i] == old(l)[i] + 1 } { for mut x in l { x += 1 } }
+fn si_map(l: [int]) -> List<int> requires all x in l { x >= 0 && x < 9 } ensures all x in result { x > 0 } { l.map(|x| x + 1) }
+fn si_map_i(l: [int]) -> List<int> requires all x in l { x >= 0 && x < 9 } ensures result.len() == l.len() && all i in 0..l.len() { result[i] == l[i] + 1 } { l.map(|x| x + 1) }
+fn si_map_fuera(l: [int], k: int) -> List<int> requires k > 0 && k < 100 && all x in l { x >= 0 && x < 9 } ensures all x in result { x >= k } { l.map(|x| x + k) }
+fn si_filter(l: [int]) -> List<int> ensures all x in result { x > 0 } { l.filter(|x| x > 0) }
+fn si_filter_len(l: [int]) -> List<int> ensures result.len() <= l.len() { l.filter(|x| x > 0) }
+fn si_count(l: [int]) -> int ensures result >= 0 && result <= l.len() { l.count(|x| x > 0) }
+fn si_fold(l: [int]) -> int requires l.len() < 1000 && all x in l { x >= 0 && x < 9 } ensures result >= 0 { l.fold(0, |a, x| a + x) }
+fn si_div(l: [int]) -> List<int> requires all x in l { x > 0 } { l.map(|x| 100 / x) }
+fn si_reves(l: [int]) -> List<int> ensures result.len() == l.len() && all i in 0..l.len() { result[i] == l[l.len() - 1 - i] } { var r: List<int> = []; var i = l.len(); while i > 0 { i -= 1; r.push(l[i]) }; r }

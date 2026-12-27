@@ -280,6 +280,7 @@ impl<'a> Prover<'a> {
             steps: 40_000,
             follow,
             loopy: false,
+            frames: vec![],
             v: Verdict::default(),
         }
     }
@@ -400,8 +401,21 @@ enum Lp<'a> {
     Loop(&'a X),
     /// Variable, principio y final (sin incluir).
     Range(u32, Poly, Poly, &'a X),
-    /// Variable, lista, longitud, tipo, si cambia los elementos y si es un texto.
-    Each(u32, u32, Poly, Ty, bool, bool, &'a X),
+    /// Variable, lista, longitud, tipo, si cambia los elementos y si es un texto. Al final, dónde está
+    /// la lista cuando se puede seguir lo que se cambia en ella.
+    Each(u32, u32, Poly, Ty, bool, bool, &'a X, Option<&'a X>),
+}
+/// Al seguir una función por dentro, las variables de quien la llama también se ven, desde este número.
+const OUTER: u32 = 1 << 24;
+/// Una función de la biblioteca que se sigue por dentro, y la función de quien llama que recibe.
+#[derive(Clone)]
+struct Frame {
+    callee: Rc<Body>,
+    param: u32,
+    body: Rc<Body>,
+    closure: usize,
+    vars: BTreeMap<u32, V>,
+    at: Option<Pos>,
 }
 enum Cand {
     Rel(F),
@@ -497,6 +511,7 @@ struct Prover<'a> {
     steps: usize,
     follow: bool,
     loopy: bool,
+    frames: Vec<Frame>,
     v: Verdict,
 }
 
@@ -1389,11 +1404,28 @@ impl Prover<'_> {
                 let id = self.p.callee(&b, *fid, targs);
                 let xs: Vec<&X> = args.iter().map(|a| &a.1).collect();
                 let t = self.t(x);
+                if let Some(c) = self.guided(&b, *fid, args) {
+                    self.loopy = true;
+                    if self.follow {
+                        let was = (self.v.clone(), self.steps);
+                        self.steps /= 12;
+                        let given = self.steps;
+                        let o = self.each(&xs[..xs.len() - 1], st.clone(), &mut |s, st, v| s.through(id, c, v, st, pos));
+                        self.steps = if o.is_ok() { was.1 - (given - self.steps) } else { was.1 };
+                        if o.is_ok() {
+                            return o;
+                        }
+                        self.v = was.0;
+                    }
+                }
                 self.each(&xs, st, &mut |s, st, v| s.call(id, args, v, t, st, pos))
             }
-            XK::CallLocal(_, args) => {
-                // Lo que pueda pararla se mira donde se escribió la función.
+            XK::CallLocal(l, args) => {
                 let xs: Vec<&X> = args.iter().map(|a| &a.1).collect();
+                if let Some(f) = self.frames.last().filter(|f| f.param == *l && Rc::ptr_eq(&f.callee, &b)).cloned() {
+                    return self.each(&xs, st, &mut |s, st, v| s.enter(&f, v, st));
+                }
+                // Lo que pueda pararla se mira donde se escribió la función.
                 let t = self.t(x);
                 self.each(&xs, st, &mut |s, mut st, _| {
                     for (m, a) in args {
@@ -1627,12 +1659,13 @@ impl Prover<'_> {
                 let o = self.eval(init, st)?;
                 self.then(o, |s, mut st, v| {
                     let V::Seq(mut id, n) = v else { return Err("recorre algo que no sigo") };
-                    if change {
+                    let place = (change && !text && !s.inside && s.fixed(init)).then_some(&**init);
+                    if change && place.is_none() {
                         // Mientras dura el bucle nadie más mira la lista.
                         id = s.atom();
                         s.write(&mut st, init, V::Seq(id, n.clone()))?;
                     }
-                    s.repeat(Lp::Each(*elem, id, n, t, change, text, body), body, None, st)
+                    s.repeat(Lp::Each(*elem, id, n, t, change, text, body, place), body, None, st)
                 })
             }
         }
@@ -2500,6 +2533,76 @@ impl Prover<'_> {
         }
         Ok(self.join(base, outs))
     }
+    /// ¿Es siempre el mismo sitio? Una variable o un campo suyo, sin índices que puedan cambiar.
+    fn fixed(&mut self, x: &X) -> bool {
+        match &x.k {
+            XK::Local(_) => true,
+            XK::Deref(a) | XK::AddrOf(a) | XK::ToView(a) => self.fixed(a),
+            XK::Field(a, _) => !self.is_box(a) && self.fixed(a),
+            _ => false,
+        }
+    }
+    /// Una función de la biblioteca que recorre una lista con la función que se le escribe ahí mismo,
+    /// si esa función no cambia nada de fuera. Devuelve cuál es.
+    fn guided(&mut self, b: &Body, fid: usize, args: &[(Mode, X)]) -> Option<usize> {
+        let d = &self.p.cx.fns[fid];
+        if !d.is_std || self.inside || self.spec > 0 || self.nested.len() > 3 || !matches!(d.name, "map" | "filter" | "fold" | "count") {
+            return None;
+        }
+        let XK::Closure(c) = args.last()?.1.k else { return None };
+        let t = self.t(&args[0].1);
+        let t = self.strip(t);
+        let f = &b.closures[c];
+        let mut out = BTreeSet::new();
+        assigned(b, &f.body, &mut out);
+        ((self.is_list(t) || matches!(self.k(t), K::Slice(_))) && f.params.iter().all(|p| p.0 != Mode::Mut) && !out.iter().any(|l| f.captures.contains(l))).then_some(c)
+    }
+    /// La sigue por dentro, como si estuviera escrita aquí.
+    fn through(&mut self, id: usize, c: usize, mut v: Vec<V>, st: St, pos: Pos) -> M<Vec<Out>> {
+        let callee = body_of(self.p, id).ok_or("llama a algo que no sigo")?;
+        self.also(id);
+        let (vars, base) = (st.vars, st.facts.len());
+        self.frames.push(Frame { callee: callee.clone(), param: callee.params[v.len()].1, body: self.body.clone(), closure: c, vars: vars.clone(), at: self.at });
+        v.push(V::Any(self.atom()));
+        let outer = vars.range(..OUTER).map(|(l, v)| (l + OUTER, v.clone()));
+        let inner = St { vars: callee.params.iter().map(|p| p.1).zip(v).chain(outer).collect(), facts: st.facts };
+        let was = (std::mem::replace(&mut self.body, callee.clone()), self.at);
+        self.at.get_or_insert(pos);
+        self.nested.push(id);
+        // Lo que la pudiera parar a ella se mira aparte; aquí, solo lo que haga la función que recibe.
+        self.quiet += 1;
+        let r = self.eval(&callee.root, inner);
+        self.quiet -= 1;
+        self.nested.pop();
+        (self.body, self.at) = was;
+        self.frames.pop();
+        let mut outs = vec![];
+        for (st, fl) in r? {
+            let (Fl::Val(r) | Fl::Return(r)) = fl else { continue };
+            outs.push((St { vars: vars.clone(), facts: st.facts }, Fl::Val(r)));
+        }
+        Ok(self.join(base, outs))
+    }
+    /// La llamada a la función recibida: se ejecuta con las variables de donde está escrita.
+    fn enter(&mut self, f: &Frame, v: Vec<V>, st: St) -> M<Vec<Out>> {
+        let c = &f.body.closures[f.closure];
+        let base = st.facts.len();
+        let mut inner = St { vars: f.vars.clone(), facts: st.facts };
+        c.params.iter().zip(v).for_each(|(p, v)| drop(inner.vars.insert(p.1, v)));
+        let was = (std::mem::replace(&mut self.body, f.body.clone()), std::mem::replace(&mut self.at, f.at));
+        let frame = self.frames.pop();
+        self.quiet -= 1;
+        let r = self.eval(&c.body, inner);
+        self.quiet += 1;
+        self.frames.extend(frame);
+        (self.body, self.at) = was;
+        let mut outs = vec![];
+        for (s, fl) in r? {
+            let (Fl::Val(r) | Fl::Return(r)) = fl else { continue };
+            outs.push((St { vars: st.vars.clone(), facts: s.facts }, Fl::Val(r)));
+        }
+        Ok(self.join(base, outs))
+    }
     /// Lo mismo, pero sin saber ya qué hay dentro de las listas: pudo cambiar por un puntero.
     fn stir(&mut self, v: &V, t: Ty) -> V {
         let t = self.strip(t);
@@ -2920,7 +3023,22 @@ impl Prover<'_> {
                 st.vars.insert(*v, V::Int(i));
                 self.eval(b, st)?
             }
-            Lp::Each(e, id, n, t, change, text, b) => {
+            Lp::Each(e, _, n, t, _, _, b, Some(place)) => {
+                // Como leer `l[k]`, cambiarlo y volver a escribirlo: mientras dura el bucle nadie más
+                // toca la lista.
+                st.facts.push(F::lt(k, n));
+                let V::Seq(id, len) = self.peek(place, &st)? else { return Err("recorre algo que no sigo") };
+                let v = self.element(id, &len, k, *t, false);
+                st.vars.insert(*e, v);
+                let mut outs = self.eval(b, st)?;
+                for (st, _) in &mut outs {
+                    let v = st.vars.get(e).cloned().ok_or("cambia algo que no sigo")?;
+                    let new = self.made(Def::Store { old: id, at: k.clone(), v }, len.clone());
+                    self.write(st, place, new)?;
+                }
+                outs
+            }
+            Lp::Each(e, id, n, t, change, text, b, None) => {
                 st.facts.push(F::lt(k, n));
                 if *change || self.inside && !text {
                     let v = self.fresh(*t);
@@ -3023,6 +3141,9 @@ impl Prover<'_> {
         let mut touched = BTreeSet::new();
         assigned(&b, body, &mut touched);
         cond.iter().for_each(|c| assigned(&b, c, &mut touched));
+        if let Lp::Each(.., Some(place)) = &l {
+            roots(place, &mut touched);
+        }
         touched.retain(|l| st.vars.contains_key(l));
 
         // Una vuelta cualquiera: la número k, con lo que cambia desconocido.
@@ -3210,7 +3331,7 @@ impl Prover<'_> {
         // En un texto, el sitio por donde se va suele ser el principio de una letra.
         if self.slices {
             let mut texts = vec![];
-            for (v, x) in &mid.vars {
+            for (v, x) in mid.vars.range(..OUTER) {
                 let t = self.body.locals[*v as usize].ty;
                 self.texts(x, t, &mut Place(*v, vec![]), &mut texts);
             }

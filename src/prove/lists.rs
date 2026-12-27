@@ -1101,9 +1101,13 @@ impl Prover<'_> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn guesses(&mut self, l: &Lp, body: &X, st: &St, mid: &St, k: &Poly, live: &[(u32, String, Poly)], bounds: &[Poly], shapes: &[(u32, V)]) -> Vec<Guess> {
         let mut out = vec![];
-        if self.inside || self.nested.len() > 1 {
+        // Dentro de otra función, solo si se sigue como si estuviera escrita en la que se demuestra.
+        let guided = matches!((self.frames.as_slice(), self.nested.len()), ([_], 2));
+        if self.inside || self.nested.len() > 1 && !guided {
             return out;
         }
+        let top = self.frames.last().map_or(self.body.clone(), |f| f.body.clone());
+        let out_of = if guided { OUTER } else { 0 };
         let zero = Poly::int(0);
         // Sitios por los que podría ir el bucle.
         let at = match l {
@@ -1121,6 +1125,14 @@ impl Prover<'_> {
         for p in at.iter().chain(ints.iter().take(4)) {
             add(p.clone(), &mut spots);
             add(p.plus_int(1), &mut spots);
+        }
+        // Una lista que se va llenando, hasta donde llega.
+        if let Lp::While(..) | Lp::Loop(_) = l {
+            for (v, _) in shapes {
+                if let Some(V::Seq(_, n)) = mid.vars.get(v) {
+                    add(n.clone(), &mut spots);
+                }
+            }
         }
         let moving = spots.clone();
         // Y los límites que escribe el propio programa.
@@ -1171,13 +1183,12 @@ impl Prover<'_> {
                     maps.clear();
                     break;
                 };
-                let who: Vec<u32> = if Some(main) == self.body.result {
-                    let t = self.body.locals[main as usize].ty;
-                    let t = self.strip(t);
+                let who: Vec<u32> = if Some(main) == top.result {
+                    let t = self.strip(top.locals[main as usize].ty);
                     let of = |s: &Self, l: u32| s.strip(s.body.locals[l as usize].ty);
-                    mid.vars.keys().filter(|l| of(self, **l) == t).copied().collect()
-                } else if mid.vars.contains_key(&main) {
-                    vec![main]
+                    mid.vars.range(..OUTER).map(|v| *v.0).filter(|l| of(self, *l) == t).collect()
+                } else if mid.vars.contains_key(&(main + out_of)) {
+                    vec![main + out_of]
                 } else {
                     vec![]
                 };
@@ -1220,7 +1231,7 @@ impl Prover<'_> {
         let ask = !self.models1.is_empty() || self.mixed;
         let mut still = vec![];
         if !self.orders.is_empty() || !lists.is_empty() {
-            for (v, x) in &mid.vars {
+            for (v, x) in mid.vars.range(..OUTER) {
                 if !shapes.iter().any(|s| s.0 == *v) && !self.body.locals[*v as usize].name.starts_with('$') {
                     self.seqs(*v, x, self.body.locals[*v as usize].ty, &mut vec![], &mut still);
                 }

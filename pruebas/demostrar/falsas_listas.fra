@@ -28,3 +28,21 @@ fn no_cierre(mut l: List<int>) ensures all i in 0..l.len() { l[i] == old(l)[i] }
 fn no_nunca(o: Option<Nunca>) -> bool ensures result { match o { Some(x) => x.n == 1, None => false } }
 struct Nunca { n: int }
     requires n > 5 && n < 3
+// `for mut`, y las funciones de la biblioteca que reciben otra.
+struct PtC { x: int, y: int }
+fn no_for_corta(mut l: List<int>) ensures all x in l { x == 0 } { for mut x in l { if x == 7 { break }; x = 0 } }
+fn no_for_salta(mut l: List<int>) ensures all x in l { x == 0 } { for mut x in l { if x == 7 { continue }; x = 0 } }
+fn no_for_vuelve(mut l: List<int>) ensures all x in l { x == 0 } { for mut x in l { x = 0; if l_dice() { return } } }
+fn l_dice() -> bool { args().len() == 0 }
+fn no_for_viejo(mut l: List<int>) ensures all i in 0..l.len() { l[i] == old(l)[i] } { for mut x in l { if x == 3 { x = 4 } } }
+fn no_for_pt(mut l: List<PtC>) ensures all p in l { p.y == 1 } { for mut p in l { p.x = 1 } }
+fn no_for_otra(mut m: List<List<int>>, i: int) requires m.len() == 2 && i == 0 && m[0].len() == 2 && m[1].len() == 2 ensures all x in m[1] { x == 0 } { var j = i; for mut x in m[j] { j = 1; x = 0 } }
+fn no_map(l: [int]) -> List<int> requires all x in l { x >= 0 && x < 9 } ensures all x in result { x > 1 } { l.map(|x| x + 1) }
+fn no_filter(l: [int]) -> List<int> ensures all x in result { x > 1 } { l.filter(|x| x > 0) }
+fn no_filter_len(l: [int]) -> List<int> ensures result.len() == l.len() { l.filter(|x| x > 0) }
+fn no_count(l: [int]) -> int requires l.len() > 0 ensures result < l.len() { l.count(|x| x > 0) }
+fn no_fold(l: [int]) -> int requires l.len() < 1000 && all x in l { x >= 0 && x < 9 } ensures result > 0 { l.fold(0, |a, x| a + x) }
+fn no_return(l: [int]) -> List<int> requires all x in l { x >= 0 } ensures all x in result { x > 0 } { l.map(|x| { if x == 5 { return 0 }; 1 }) }
+fn no_mueve(l: [int]) -> int ensures result == 0 { var n = 0; let m = l.map(|x| { n += 1; x }); n }
+fn no_dentro(m: [List<int>]) -> List<int> requires all r in m { r.len() < 5 } ensures all x in result { x > 0 } { m.map(|r| r.map(|y| 1).len()) }
+fn no_reves(l: [int]) -> List<int> ensures all i in 0..result.len() { result[i] == l[l.len() - 1 - i] } { var r: List<int> = []; var i = l.len(); while i > 1 { i -= 1; r.push(l[i - 1]) }; r }
