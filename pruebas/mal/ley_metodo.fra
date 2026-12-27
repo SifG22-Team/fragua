@@ -1,0 +1,4 @@
+// falla: P<int> deja de cumplir lo que promete
+struct P<T> { l: List<T> }
+    requires l.len() > 0
+fn main() { var p = P { l: [1] }; print(p.l.pop()); print("no llega") }

@@ -1,0 +1,39 @@
+// Struct que cumplen siempre algo: azar.py estropea las funciones y busca cambios dados por buenos.
+struct Hora { h: int, m: int }
+    requires h >= 0 && h < 24
+    requires m >= 0 && m < 60
+struct Cursor { texto: str, pos: int }
+    requires texto.is_boundary(pos)
+struct Anillo { cosas: List<int>, cabeza: int }
+    requires cosas.len() > 0 && cabeza >= 0 && cabeza < cosas.len()
+struct Pila { cosas: List<int>, tope: int }
+    requires all x in cosas { x <= tope }
+struct Reloj { hora: Hora, avisos: List<Hora> }
+    requires hora.h != 13
+struct Par { a: int, b: int }
+    requires a <= b
+fn nueva(n: int) -> Hora requires n >= 0 { Hora { h: n / 60 % 24, m: n % 60 } }
+fn minutos(h: Hora) -> int ensures result >= 0 && result < 1440 { h.h * 60 + h.m }
+fn avanza(mut h: Hora) { if h.m == 59 { h.m = 0; h.h = (h.h + 1) % 24 } else { h.m += 1 } }
+fn en_punto(mut h: Hora) ensures h.m == 0 && h.h == old(h.h) { h.m = 0 }
+fn mira(mut c: Cursor) -> Option<byte> { while c.pos < c.texto.len() && c.texto[c.pos] == ' ' { c.pos += 1 }; if c.pos < c.texto.len() { Some(c.texto[c.pos]) } else { None } }
+fn come(mut c: Cursor) -> bool { if mira(mut c) == Some('(') { c.pos += 1; true } else { false } }
+fn resto(c: Cursor) -> int ensures result >= 0 { let r = c.texto[c.pos..]; r.len() }
+fn primero(c: Cursor) -> int ensures result >= 0 { c.texto[..c.pos].len() }
+fn gira(mut a: Anillo) { a.cabeza = (a.cabeza + 1) % a.cosas.len() }
+fn lee(a: Anillo) -> int ensures result == a.cosas[a.cabeza] { a.cosas[a.cabeza] }
+fn guarda(mut a: Anillo, v: int) { a.cosas[a.cabeza] = v; a.cosas.push(v) }
+fn vacia(mut a: Anillo) { a.cabeza = 0; a.cosas.truncate(1) }
+fn apila(mut p: Pila, x: int) requires x <= p.tope { p.cosas.push(x) }
+fn sube(mut p: Pila, x: int) { if x > p.tope { p.tope = x }; p.cosas.push(x) }
+fn quita(mut p: Pila) -> int ensures result <= p.tope { match p.cosas.pop() { Some(x) => x, None => p.tope } }
+fn por_dentro(mut r: Reloj) { r.hora.m = 5 }
+fn aviso(mut r: Reloj, i: int) requires i >= 0 && i < r.avisos.len() { r.avisos[i].h = 13 }
+fn suma(a: Hora, b: Hora) -> int ensures result <= 46 { a.h + b.h }
+fn de_lista(l: [Hora], i: int) -> int requires i >= 0 && i < l.len() ensures result < 24 { l[i].h }
+fn todas(l: [Hora]) -> int ensures result >= 0 { var n = 0; for h in l { n += h.m }; n }
+fn opcion(o: Option<Par>) -> bool ensures result { match o { Some(p) => p.a <= p.b, None => true } }
+fn cambia(mut p: Par) { let t = p.a; p.b += (p.b == 0) as int; if t < p.b { p.a = p.b } }
+fn bucle(mut p: Par) { while p.a < p.b { p.a += 1 } }
+fn entera(mut p: Par, n: int) requires n < 100 { p = Par { a: n, b: n + 1 } }
+fn main() {}

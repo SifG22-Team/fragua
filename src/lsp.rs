@@ -406,7 +406,7 @@ impl Doc {
         let Some(f) = &mut self.good else { return };
         let mut known = prove::Known::default();
         let mut lenses = vec![];
-        for fid in prove::subjects(&f.prog, f.first_user_fn) {
+        for fid in prove::subjects(&mut f.prog, f.first_user_fn) {
             let d = f.prog.cx.fns[fid].clone();
             if d.pos.file != file {
                 continue;

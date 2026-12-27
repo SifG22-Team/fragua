@@ -1,0 +1,4 @@
+// error: no se puede prestar con mut
+struct P { l: List<int> }
+    requires all x in l { x > 0 }
+fn main() { var p = P { l: [1] }; for mut x in p.l { x = 0 }; print(p.l) }

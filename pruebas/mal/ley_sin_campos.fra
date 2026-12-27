@@ -1,0 +1,4 @@
+// error: el requires de un struct tiene que hablar de sus campos
+struct P { a: int }
+    requires 1 < 2
+fn main() {}

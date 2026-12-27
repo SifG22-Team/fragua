@@ -1,0 +1,5 @@
+// falla: Q deja de cumplir lo que promete
+struct P { a: int }
+struct Q { ps: List<P> }
+    requires all p in ps { p.a < 5 }
+fn main() { var q = Q { ps: [P { a: 1 }, P { a: 2 }] }; q.ps[1].a = 7; print(q.ps[1].a) }

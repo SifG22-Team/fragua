@@ -1,33 +1,35 @@
-// Semillas para `azar.py`: funciones pequeñas que tocan todo el lenguaje. No importa lo que hacen.
-fn suma(l: [int]) -> int { var s = 0; for x in l { s = s +% x }; s }
-fn cuenta(l: [int]) -> int { var n = 0; for x in l { if x > 3 { n += 1 } }; n }
-fn mayor(l: [int]) -> int { var m = 0; for i in 1..l.len() { if l[i] > l[m] { m = i } }; m }
-fn primero(l: [int]) -> int { if l.is_empty() { return 0 }; l[0] }
-fn ultimo(l: [int]) -> int { if l.len() < 1 { return 0 }; l[l.len() - 1] }
-fn medio(l: [int]) -> int { if l.len() == 0 { 0 } else { l[l.len() / 2] } }
-fn pares(l: [int]) -> int { var i = 0; var s = 0; while i + 1 < l.len() { s = s ^ l[i + 1]; i += 2 }; s }
-fn vuelta(mut l: [int]) { let n = l.len(); for i in 0..n / 2 { let t = l[i]; l[i] = l[n - 1 - i]; l[n - 1 - i] = t } }
-fn cambia(mut l: List<int>, i: int) { if i >= 0 && i < l.len() { l.swap(i, 0) } }
-fn quita(mut l: List<int>) -> int { match l.pop() { Some(x) => x, None => 0 } }
-fn mete(mut l: List<int>, i: int) { if i >= 0 && i <= l.len() { l.insert(i, 7) } }
-fn saca(mut l: List<int>, i: int) -> int { if i >= 0 && i < l.len() { l.remove(i) } else { 0 } }
-fn trozo(l: [int], a: int, b: int) -> int { if a >= 0 && a <= b && b <= l.len() { l[a..b].len() } else { 0 } }
-fn cola(l: [int]) -> int { if l.len() > 2 { l[2..].len() + l[..2].len() } else { 0 } }
-fn busca(l: [int], x: int) -> int {
-    var lo = 0
-    var hi = l.len()
-    while lo < hi { let m = lo + (hi - lo) / 2; if l[m] == x { return m }; if l[m] < x { lo = m + 1 } else { hi = m } }
-    -1
-}
-fn llena(n: int) -> int { var l: List<int> = []; for i in 0..min(n, 50) { l.push(i) }; if l.len() > 4 { l[4] } else { 0 } }
-fn dobles(l: [int]) -> int { let d = l.map(|x| x & 1023); if d.len() == l.len() && l.len() > 0 { d[0] * 2 } else { 0 } }
-fn filtra(l: [int]) -> int { let d = l.filter(|x| x > 2); if d.len() > 0 { d[0] % 5 } else { 1 } }
-fn ordena(l: [int]) -> int { var c = l.to_list(); c.sort(); if c.len() > 1 { c[1] } else { 0 } }
-fn por_clave(l: [int]) -> int { var c = l.to_list(); c.sort_by_key(|x| x % 7); c.len() }
-fn acumula(l: [int]) -> int { var k = 1; for x in l { k = k * 2 % 1000 }; 5000 / k }
-fn cada(mut l: [int]) -> int { for mut x in l { x = x / 2 }; if l.len() > 0 { l[0] } else { 0 } }
-fn matriz(n: int) -> int { let n = max(1, min(n, 20)); let m = [1; n * n]; var s = 0; for i in 0..n { for j in 0..n { s += m[i * n + j] } }; s }
-fn vecinos(l: [int]) -> int { var c = 0; for i in 0..l.len() { for j in i + 1..l.len() { if l[i] == l[j] { c += 1 } } }; c }
-fn dos(l: [(int, int)]) -> int { var t = 0; for (a, b) in l { if a < b { t = t +% (b -% a) } }; t }
-fn anida(l: [List<int>]) -> int { var t = 0; for f in l { if f.len() > 0 { t = t +% f[f.len() - 1] } }; t }
-fn main() { print(suma([1, 2]) + cuenta([4]) + mayor([1]) + busca([1, 2, 3], 2)) }
+// Funciones con listas, cada una en una línea: azar.py las estropea y busca promesas falsas dadas por buenas.
+fn zeros(n: int) -> List<int> requires n >= 0 ensures result.len() == n && all i in 0..n { result[i] == 0 } { var l: List<int> = []; for i in 0..n { l.push(0) }; l }
+fn squares(n: int) -> List<int> requires n >= 0 && n < 1000 ensures all i in 0..result.len() { result[i] == i * i } { var l: List<int> = []; for i in 0..n { l.push(i * i) }; l }
+fn biggest(l: [int]) -> int requires l.len() > 0 ensures all x in l { x <= result } ensures any x in l { x == result } { var m = l[0]; for x in l { if x > m { m = x } }; m }
+fn has(l: [int], v: int) -> bool ensures result == any x in l { x == v } { for x in l { if x == v { return true } }; false }
+fn bubble(mut l: [int]) ensures all i in 1..l.len() { l[i - 1] <= l[i] } ensures same_items(l, old(l)) { for i in 0..l.len() { for j in 0..l.len() - 1 - i { if l[j] > l[j + 1] { l.swap(j, j + 1) } } } }
+fn selection(mut l: [int]) ensures l.is_sorted() && same_items(l, old(l)) { let n = l.len(); for i in 0..n { var m = i; for j in i + 1..n { if l[j] < l[m] { m = j } }; l.swap(i, m) } }
+fn insertion(mut l: [int]) ensures l.is_sorted() && same_items(l, old(l)) { for i in 1..l.len() { var j = i; while j > 0 && l[j - 1] > l[j] { l.swap(j - 1, j); j -= 1 } } }
+fn set(mut l: List<int>, i: int, v: int) requires i >= 0 && i < l.len() ensures l[i] == v && l.len() == old(l.len()) ensures all j in 0..l.len() { j == i || l[j] == old(l)[j] } { l[i] = v }
+fn partition(mut l: [int]) -> int requires l.len() > 0 ensures result >= 0 && result < l.len() ensures all i in 0..result { l[i] <= l[result] } ensures all i in result..l.len() { l[i] >= l[result] } ensures same_items(l, old(l)) { let last = l.len() - 1; let p = l[last]; var k = 0; for i in 0..last { if l[i] < p { l.swap(i, k); k += 1 } }; l.swap(k, last); k }
+fn reverse(mut l: [int]) ensures all i in 0..l.len() { l[i] == old(l)[l.len() - 1 - i] } { var a = 0; var b = l.len() - 1; while a < b { l.swap(a, b); a += 1; b -= 1 } }
+fn search(l: [int], v: int) -> Option<int> requires l.is_sorted() ensures match result { Some(i) => i >= 0 && i < l.len() && l[i] == v, None => all x in l { x != v } } { var lo = 0; var hi = l.len(); while lo < hi { let m = lo + (hi - lo) / 2; if l[m] == v { return Some(m) }; if l[m] < v { lo = m + 1 } else { hi = m } }; None }
+fn copy(a: [int]) -> List<int> ensures result == a { var r: List<int> = []; for x in a { r.push(x) }; r }
+fn fill(mut l: [int], v: int) ensures all x in l { x == v } { for i in 0..l.len() { l[i] = v } }
+fn merge(a: [int], b: [int]) -> List<int> requires a.is_sorted() && b.is_sorted() ensures result.is_sorted() && result.len() == a.len() + b.len() { var r: List<int> = []; var i = 0; var j = 0; while i < a.len() && j < b.len() { if a[i] <= b[j] { r.push(a[i]); i += 1 } else { r.push(b[j]); j += 1 } }; while i < a.len() { r.push(a[i]); i += 1 }; while j < b.len() { r.push(b[j]); j += 1 }; r }
+fn min_index(l: [int]) -> int requires l.len() > 0 ensures result >= 0 && result < l.len() && all x in l { l[result] <= x } { var m = 0; for i in 1..l.len() { if l[i] < l[m] { m = i } }; m }
+fn swap2(mut l: [int], i: int, j: int) requires i >= 0 && i < l.len() && j >= 0 && j < l.len() ensures l[i] == old(l)[j] && l[j] == old(l)[i] && same_items(l, old(l)) { let t = l[i]; l[i] = l[j]; l[j] = t }
+fn doubled(l: [int]) -> List<int> requires all x in l { x >= 0 && x < 1000000 } ensures result.len() == l.len() && all i in 0..l.len() { result[i] == 2 * l[i] } { var r: List<int> = []; for x in l { r.push(x * 2) }; r }
+fn lib_sort(l: [int]) -> List<int> ensures result.is_sorted() && same_items(result, l) { var r = l.to_list(); r.sort(); r }
+fn gnome(mut l: [int]) ensures l.is_sorted() && same_items(l, old(l)) { var i = 1; while i < l.len() { if i == 0 || l[i - 1] <= l[i] { i += 1 } else { l.swap(i, i - 1); i -= 1 } } }
+fn insert_sorted(mut l: List<int>, v: int) requires l.is_sorted() ensures l.is_sorted() && l.len() == old(l.len()) + 1 { var i = 0; while i < l.len() && l[i] < v { i += 1 }; l.insert(i, v) }
+fn quotient(n: u64) -> bool requires n < 1000 { var m: u64 = 0; var i: u64 = 0; while i < n / (m + 1) { i += 1; m += 5 }; i <= n }
+fn window(n: int, k: int) -> int requires n >= 0 && n < 1000 && k > 0 && k < 100 ensures result * k <= n { var q = 0; var r = n; while r >= k { r -= k; q += 1 }; q }
+fn head(mut l: List<int>, v: int) requires l.len() < 1000 ensures l[0] == v && l.len() == old(l.len()) + 1 { l.insert(0, v) }
+fn cut(mut l: List<int>) -> int requires l.len() > 2 ensures result == old(l)[1] && l.len() == old(l.len()) - 1 && l[1] == old(l)[2] { l.remove(1) }
+fn popped(mut l: List<int>) -> int requires l.len() > 1 ensures result == old(l)[old(l.len()) - 1] && l[0] == old(l)[0] { match l.pop() { Some(v) => v, None => 0 } }
+fn grid(n: int) -> int requires n > 2 && n < 9 ensures result == 7 { var g = [[0; 3]; n]; let a = n - 1; g[a][1] = 7; g[0][0] = 5; g[a][1] }
+fn aliased(mut l: [int], i: int, j: int) requires i >= 0 && i < l.len() && j >= 0 && j < l.len() ensures l[j] == 2 && (i == j || l[i] == 1) { l[i] = 1; l[j] = 2 }
+fn joined(a: [int], b: [int]) -> List<int> requires a.len() < 99 && b.len() < 99 ensures result.len() == a.len() + b.len() && all i in 0..b.len() { result[a.len() + i] == b[i] } { var r = a.to_list(); r.extend(b); r }
+fn absent(l: [int], v: int) -> bool requires l.len() < 99 ensures result == all x in l { x != v } { !l.contains(v) }
+fn at(l: [int], v: int) -> int requires l.len() < 99 ensures result < 0 || l[result] == v { match l.index_of(v) { Some(i) => i, None => -1 } }
+fn above(l: [int], v: int) -> bool requires l.len() < 99 ensures !result || all x in l { x >= v } { l.all(|x| x > v) }
+fn top(l: [int]) -> int requires l.len() > 0 && l.len() < 99 ensures all x in l { x <= result } { match l.max() { Some(v) => v, None => 0 } }
+fn turned(mut l: List<int>) requires l.len() > 1 && l.len() < 99 ensures l[0] == old(l)[l.len() - 1] && same_items(l, old(l)) { l.reverse() }
+fn main() {}

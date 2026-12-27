@@ -1,0 +1,2 @@
+// error: esperaba bool
+fn main() { assert(all x in [1, 2] { x + 1 }) }

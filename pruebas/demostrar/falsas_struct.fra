@@ -1,0 +1,40 @@
+// Cada una puede dejar un struct sin cumplir lo suyo, o fiarse de algo que no promete.
+struct Hora { h: int, m: int }
+    requires h >= 0 && h < 24
+    requires m >= 0 && m < 60
+struct Cursor { texto: str, pos: int }
+    requires texto.is_boundary(pos)
+struct Anillo { cosas: List<int>, cabeza: int }
+    requires cosas.len() > 0 && cabeza >= 0 && cabeza < cosas.len()
+struct Pila { cosas: List<int>, tope: int }
+    requires all x in cosas { x <= tope }
+struct Reloj { hora: Hora, avisos: List<Hora> }
+    requires hora.h != 13
+struct Par { a: int, b: int }
+    requires a <= b
+struct Suelto { a: int, b: int }
+fn no_nueva(n: int) -> Hora requires n >= 0 { Hora { h: n / 60, m: n % 60 } }
+fn no_negativa(n: int) -> Hora { Hora { h: n % 24, m: 0 } }
+fn no_avanza(mut h: Hora) { h.m += 1; if h.m == 60 { h.m = 0 } }
+fn no_salta(mut c: Cursor) { if c.pos < c.texto.len() { c.pos += 1 } }
+fn no_salta_dos(mut c: Cursor) { if c.pos < c.texto.len() && c.texto[c.pos] == ' ' { c.pos += 2 } }
+fn no_otro_texto(mut c: Cursor, t: str) { c.texto = t }
+fn no_quita(mut a: Anillo) { a.cosas.pop() }
+fn no_casi(mut a: Anillo) { if a.cosas.len() > 1 { a.cosas.pop() } }
+fn no_recorta(mut a: Anillo) { a.cosas.truncate(1) }
+fn no_gira(mut a: Anillo) { a.cabeza += 1 }
+fn no_apila(mut p: Pila, x: int) { p.cosas.push(x) }
+fn no_escribe(mut p: Pila, i: int) requires i >= 0 && i < p.cosas.len() { p.cosas[i] += 1 }
+fn no_baja(mut p: Pila) { p.tope -= 1 }
+fn no_ordena(mut p: Pila, l: List<int>) { p.cosas = l.clone() }
+fn no_por_dentro(mut r: Reloj) { r.hora.h = 13 }
+fn no_la_misma(mut r: Reloj, h: Hora) { r.hora = h }
+fn no_estricta(p: Par) -> bool ensures result { p.a < p.b }
+fn no_suelto(p: Suelto) -> bool ensures result { p.a <= p.b }
+fn no_cambia(mut p: Par) { p.a += 1 }
+fn sube(mut n: int) { n += 1 }
+fn no_presta(mut p: Par) requires p.a < 1000 { sube(mut p.a) }
+fn no_cruza(mut p: Par) { swap(mut p.a, mut p.b) }
+fn no_bucle(mut p: Par) requires p.b < 1000 { for _ in 0..3 { p.a += 1 } }
+fn no_cierre(mut p: Par) requires p.a < 1000 { [1, 2, 3].each(|x| p.a += x) }
+fn no_al_medio(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; p.b = p.a }

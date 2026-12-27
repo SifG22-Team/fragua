@@ -132,6 +132,26 @@ fn mal() {
     });
 }
 
+/// Con `--prove` no se comprueba lo demostrado: todo tiene que dar lo mismo, y lo que debe pararse
+/// se tiene que seguir parando igual.
+#[test]
+fn sin_comprobar_lo_demostrado() {
+    let mut v = files("bien");
+    let first = |p: &PathBuf| std::fs::read_to_string(p).unwrap().lines().next().unwrap().to_string();
+    v.extend(files("mal").into_iter().filter(|p| first(p).starts_with("// falla: ")));
+    parallel(v, |p| {
+        let want = first(&p.into());
+        let Some(want) = want.strip_prefix("// falla: ") else {
+            return match fragua(&["test", "--prove", p]) {
+                (true, _) => Ok(()),
+                (false, o) => Err(o),
+            };
+        };
+        let (ok, out) = fragua(&["run", "--prove", p]);
+        if !ok && out.contains(want) { Ok(()) } else { Err(format!("esperaba «{want}» y salió:\n{out}")) }
+    });
+}
+
 /// Los comandos de verdad, tal como los usaría alguien.
 #[test]
 fn comandos() {

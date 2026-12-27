@@ -1,0 +1,3 @@
+// falla: la función no cumple lo que promete
+fn f(mut n: int) ensures n == old(n) + 1 { n += args().len() + 2 }
+fn main() { var n = 3; f(mut n); print(n) }

@@ -1,0 +1,5 @@
+// falla: P deja de cumplir lo que promete
+struct P { a: int }
+    requires a < 5
+fn pon(mut l: [P], i: int) { l[i].a = 9 }
+fn main() { var l = [P { a: 1 }, P { a: 2 }]; pon(mut l, 1); print(l[1].a) }

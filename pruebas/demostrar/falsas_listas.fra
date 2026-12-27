@@ -1,0 +1,30 @@
+// Parecidas a las ciertas, pero falsas: ninguna puede quedar demostrada.
+fn no_cociente(n: u64) -> bool requires n < 1000 ensures result { var m: u64 = 0; var i: u64 = 0; while i < n / (m + 1) { i += 1; m += 5 }; i <= n / (m + 1) }
+fn no_burbuja(mut l: [int]) ensures l.is_sorted() { let n = l.len(); for i in 0..n { for j in 0..n - 1 - i { if l[j] < l[j + 1] { l.swap(j, j + 1) } } } }
+fn no_burbuja_corta(mut l: [int]) ensures l.is_sorted() { let n = l.len(); for i in 1..n { for j in 0..n - 1 - i { if l[j] > l[j + 1] { l.swap(j, j + 1) } } } }
+fn no_ordena(mut l: [int]) ensures l.is_sorted() && same_items(l, old(l)) { for i in 0..l.len() { l[i] = 0 } }
+fn no_mismos(mut l: [int], i: int) requires i >= 0 && i < l.len() ensures same_items(l, old(l)) { l[i] = 3 }
+fn no_mayor(l: [int]) -> int requires l.len() > 0 ensures all x in l { x < result } { var m = l[0]; for x in l { if x > m { m = x } }; m }
+fn no_mayor_sin_ultimo(l: [int]) -> int requires l.len() > 0 ensures all x in l { x <= result } { var m = l[0]; for i in 1..l.len() - 1 { if l[i] > m { m = l[i] } }; m }
+fn no_ceros(n: int) -> List<int> requires n > 0 && n < 100 ensures all x in result { x == 0 } { var l = [1; n]; for i in 1..n { l[i] = 0 }; l }
+fn no_todos_menos_uno(mut l: [int], i: int) requires i >= 0 && i < l.len() ensures all j in 0..l.len() { l[j] == old(l)[j] } { l[i] = 0 }
+fn no_mismo_sitio(mut l: [int], i: int, j: int) requires i >= 0 && i < l.len() && j >= 0 && j < l.len() ensures l[i] == 1 && l[j] == 2 { l[i] = 1; l[j] = 2 }
+fn no_vacia(l: [int]) -> bool ensures result == any x in l { x == x } { true }
+fn no_alguno(l: [int]) -> bool ensures result { any x in l { x == x } }
+fn no_fuera(l: [int]) -> int requires l.len() > 1 ensures l[2] == l[2] { 0 }
+fn no_antes(mut l: List<int>) requires l.len() > 0 ensures l[0] == old(l)[0] { l.insert(0, 5) }
+fn no_quita(mut l: List<int>) -> int requires l.len() > 1 ensures result == old(l)[0] { l.swap_remove(1) }
+fn no_da_la_vuelta(mut l: [int]) ensures all i in 0..l.len() { l[i] == old(l)[i] } { l.reverse() }
+fn no_media_vuelta(mut l: [int]) ensures all i in 0..l.len() { l[i] == old(l)[l.len() - 1 - i] } { var a = 0; var b = l.len() - 1; while a + 1 < b { l.swap(a, b); a += 1; b -= 1 } }
+fn no_busca(l: [int], v: int) -> int requires l.is_sorted() ensures result >= 0 || all x in l { x != v } { var a = 0; var b = l.len(); while a < b { let m = a + (b - a) / 2; if l[m] == v { return m }; if l[m] < v { a = m + 1 } else { b = m - 1 } }; -1 }
+fn no_mezcla(a: [int], b: [int]) -> List<int> requires a.is_sorted() ensures result.is_sorted() { var r: List<int> = []; var i = 0; var j = 0; while i < a.len() && j < b.len() { if a[i] <= b[j] { r.push(a[i]); i += 1 } else { r.push(b[j]); j += 1 } }; r }
+fn no_mete(mut l: List<int>, v: int) requires l.is_sorted() ensures l.is_sorted() { var i = 0; while i < l.len() && l[i] < v { i += 1 }; if i < l.len() { l.insert(i + 1, v) } else { l.push(v) } }
+fn no_dos_listas(mut a: [int], b: [int]) requires a.len() == b.len() ensures all i in 0..a.len() { a[i] == b[i] } { for i in 0..a.len() { if a[i] < b[i] { a[i] = b[i] } } }
+fn no_estricto(l: [int]) -> bool requires l.is_sorted() && l.len() > 1 ensures result { l[0] < l[1] }
+fn no_llena(mut l: [int], n: int) requires n >= 0 && n <= l.len() ensures all x in l { x == 4 } { l[..n].fill(4) }
+fn toca(mut l: [int]) { if l.len() > 0 { l[0] = 9 } }
+fn no_ajena(mut l: [int]) ensures all i in 0..l.len() { l[i] == old(l)[i] } { toca(mut l) }
+fn no_cierre(mut l: List<int>) ensures all i in 0..l.len() { l[i] == old(l)[i] } { let k = [1, 2]; k.each(|x| l.push(x)); l.truncate(1) }
+fn no_nunca(o: Option<Nunca>) -> bool ensures result { match o { Some(x) => x.n == 1, None => false } }
+struct Nunca { n: int }
+    requires n > 5 && n < 3

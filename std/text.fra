@@ -155,6 +155,11 @@ impl str {
         while k > 0 && self[k] & 0xC0 == 0x80 { k -= 1 }
         k
     }
+    // ¿Se puede cortar el texto justo antes del byte `i`? No, si cae en mitad de una letra.
+    fn is_boundary(self, i: int) -> bool {
+        if i <= 0 || i >= __len(self) { return i == 0 || i == __len(self) }
+        self[i] < 128 || self[i] >= 192
+    }
     fn find(self, what: str) -> Option<int> {
         let i = rt_find(__ptr(self), self.len(), __ptr(what), what.len())
         if i < 0 { None } else { Some(i) }

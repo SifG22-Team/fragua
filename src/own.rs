@@ -241,7 +241,7 @@ impl Program {
         let n = body.locals.len();
         let mut o = Own {
             p: self, b: body, holds: vec![vec![]; n], st: State::default(), scopes: vec![vec![]], pending: vec![],
-            loops: vec![], moved_ever: vec![false; n], temps: vec![], trusted, ret: vec![], first: vec![], base: vec![], log: vec![],
+            loops: vec![], moved_ever: vec![false; n], temps: vec![], trusted, exits: vec![], ret: vec![], first: vec![], base: vec![], log: vec![],
         };
         for (i, (m, l)) in body.params.iter().enumerate() {
             let t = body.locals[*l as usize].ty;
@@ -258,9 +258,16 @@ impl Program {
         for r in &body.requires {
             o.val(r)?;
         }
+        for x in &body.olds {
+            o.scoped(x, x.ord)?;
+        }
         let r = o.val(&body.root)?;
         if !o.st.dead {
             o.escape(&r, fpos)?;
+        }
+        // Lo prometido se calcula al final, sea cual sea el sitio por el que se salga.
+        for st in std::mem::take(&mut o.exits) {
+            o.st = State::join(std::mem::take(&mut o.st), &st);
         }
         for e in &body.ensures {
             o.val(e)?;
@@ -300,6 +307,8 @@ struct Own<'a> {
     moved_ever: Vec<bool>,
     temps: Vec<Orgs>,
     trusted: bool,
+    /// Qué se había movido en cada `return`.
+    exits: Vec<State>,
     ret: Orgs,
     /// Primera variable de cada cierre abierto.
     first: Vec<u32>,
@@ -669,6 +678,10 @@ impl<'a> Own<'a> {
                 self.val(a)?;
                 vec![]
             }
+            XK::Quant(_, a) => {
+                self.val(a)?;
+                vec![]
+            }
             XK::Discard(a) => {
                 if Self::is_place(a) {
                     self.look(a)?;
@@ -865,6 +878,9 @@ impl<'a> Own<'a> {
                 // Al salir de la función solo quedan vivos los parámetros `mut`.
                 let (from, now) = self.base.last().map_or((0, u32::MAX), |b| (*b, ord));
                 self.leave(from, &vec![], now, x.pos)?;
+                if self.first.is_empty() && !self.st.dead {
+                    self.exits.push(self.st.clone());
+                }
                 self.st.dead = true;
                 vec![]
             }

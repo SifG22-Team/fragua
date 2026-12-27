@@ -471,7 +471,7 @@ static void end_lines(void) {}
 
 // ---- avisos ----
 // Al probar con valores inventados: los números sorteados en este caso.
-static struct { i64 *v, n, cap, at, seen, ready; int on, replay, inside; uint64_t seed; char *next; } probe;
+static struct { i64 *v, n, cap, at, seen, ready; int on, replay, inside, none; uint64_t seed; char *next; } probe;
 static void probe_dump(void) {
     if (!probe.on) return;
     fprintf(stderr, "\1k %lld\n\1d", (long long)probe.seen);
@@ -504,6 +504,7 @@ COLD void rt_cast(const char *loc) { head(); fputs(tr("«as»: el valor no cabe 
 COLD void rt_div_zero(const char *loc) { head(); fputs(tr("división entre cero", "division by zero"), stderr); die(loc); }
 COLD void rt_requires(const char *loc) { head(); fputs(tr("no se cumple lo que pide la función (requires)", "precondition failed (requires)"), stderr); die(loc); }
 COLD void rt_ensures(const char *loc) { head(); fputs(tr("la función no cumple lo que promete (ensures)", "postcondition failed (ensures)"), stderr); if (probe.on) fputs("\n\1e", stderr); die(loc); }
+COLD void rt_law(const char *name, const char *loc) { head(); fprintf(stderr, tr("%s deja de cumplir lo que promete (requires)", "%s no longer satisfies what it promises (requires)"), name); if (probe.on) fputs("\n\1e", stderr); die(loc); }
 COLD void rt_bounds(i64 i, i64 n, const char *loc) { head(); fprintf(stderr, tr("posición %lld fuera de la lista, que tiene %lld elementos", "index %lld out of bounds, length is %lld"), (long long)i, (long long)n); die(loc); }
 COLD void rt_slice(i64 a, i64 b, i64 n, const char *loc) { head(); fprintf(stderr, tr("el trozo %lld..%lld no cabe: solo hay %lld elementos", "slice %lld..%lld out of range, length is %lld"), (long long)a, (long long)b, (long long)n); die(loc); }
 COLD void rt_cut_panic(i64 i, const char *loc) { head(); fprintf(stderr, tr("el byte %lld cae en mitad de una letra", "byte %lld is in the middle of a character"), (long long)i); die(loc); }
@@ -916,8 +917,11 @@ void rt_limit(void) {
 }
 i64 rt_replay(void) { return probe.replay == 2; }
 void rt_ready(void) { probe.ready++; probe.inside = 1; }
+// No ha salido ningún valor que cumpla lo que pide su tipo: este caso no vale.
+void rt_void(void) { probe.none = 1; }
+i64 rt_voided(void) { return probe.none; }
 i64 rt_case(void) {
-    probe.inside = 0;
+    probe.inside = probe.none = 0;
     if (!probe.on) {
         probe.on = 1;
         // «+n»: sigue a partir del caso n.

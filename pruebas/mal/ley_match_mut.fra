@@ -1,0 +1,4 @@
+// error: no se puede prestar con mut
+struct P { o: Option<int> }
+    requires o.is_some()
+fn main() { var p = P { o: Some(1) }; match mut p.o { Some(x) => x = 3, None => {} }; print(p.o) }

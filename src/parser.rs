@@ -103,6 +103,8 @@ pub enum E {
     While(BE, BE),
     Loop(BE),
     For(bool, Pat, BE, BE),
+    /// `all i in 0..n { … }` y, con `true`, `any i in 0..n { … }`.
+    Quant(bool, Pat, BE, BE),
     Closure(Vec<Name>, Rc<Expr>),
     Return(Option<BE>),
     Break,
@@ -191,6 +193,8 @@ impl FnDecl {
     }
 }
 
+/// El método que dice si un struct cumple lo suyo. Es una palabra reservada: nadie puede llamarlo.
+pub const LAW: Name = "requires";
 #[derive(Clone, Debug)]
 pub struct AdtDecl {
     pub name: Name,
@@ -199,6 +203,8 @@ pub struct AdtDecl {
     pub is_enum: bool,
     /// Un struct tiene una sola «variante».
     pub variants: Vec<(Name, Vec<(Name, TypeE)>)>,
+    /// Los campos de los que habla su `requires`, que lo calcula el método del mismo nombre.
+    pub law: Option<Vec<u32>>,
 }
 #[derive(Debug, Default)]
 pub struct Module {
@@ -402,7 +408,11 @@ impl Parser {
                 let name = self.ident()?;
                 let generics = self.generics()?;
                 let fields = if self.eat("{") { self.fields()? } else { vec![] };
-                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: false, variants: vec![(name, fields)] }));
+                let law = self.law(name, &generics, &fields)?.map(|(f, law)| {
+                    m.fns.push(Rc::new(f));
+                    law
+                });
+                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: false, variants: vec![(name, fields)], law }));
             }
             Tok::Kw("enum") => {
                 self.bump();
@@ -425,7 +435,7 @@ impl Parser {
                     self.eat(",");
                 }
                 self.expect("}")?;
-                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: true, variants }));
+                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: true, variants, law: None }));
             }
             Tok::Kw("impl") => {
                 self.bump();
@@ -446,6 +456,57 @@ impl Parser {
         Ok(())
     }
 
+    /// ¿Sigue `x in` o `(a, b) in`? Si no, `all` y `any` son nombres como otro cualquiera.
+    fn quantifier(&self) -> bool {
+        let mut i = 1;
+        if let Tok::Sym("(") = self.peek_at(1) {
+            let mut deep = 0;
+            loop {
+                match self.peek_at(i) {
+                    Tok::Sym("(") => deep += 1,
+                    Tok::Sym(")") => deep -= 1,
+                    Tok::Ident(_) | Tok::Sym("_" | ",") => {}
+                    _ => return false,
+                }
+                if deep == 0 {
+                    break;
+                }
+                i += 1;
+            }
+        } else if !matches!(self.peek_at(1), Tok::Ident(_) | Tok::Sym("_")) {
+            return false;
+        }
+        matches!(self.peek_at(i + 1), Tok::Kw("in"))
+    }
+    /// Lo que un struct cumple siempre: una función que recibe los campos de los que habla.
+    fn law(&mut self, name: Name, generics: &[Name], fields: &[(Name, TypeE)]) -> R<Option<(FnDecl, Vec<u32>)>> {
+        let (pos, from) = (self.pos(), self.i);
+        let mut all: Option<Expr> = None;
+        while self.eat_kw("requires") {
+            let e = self.cond()?;
+            all = Some(match all {
+                Some(a) => Expr { pos, k: E::Bin("&&", Box::new(a), Box::new(e)) },
+                None => e,
+            });
+        }
+        let Some(cond) = all else { return Ok(None) };
+        let said = &self.t[from..self.i];
+        // Un texto puede nombrar cualquiera por dentro.
+        let texts = said.iter().any(|t| matches!(&t.t, Tok::Str(_)));
+        let law: Vec<u32> = (0..fields.len() as u32).filter(|i| texts || said.iter().any(|t| t.t == Tok::Ident(fields[*i as usize].0))).collect();
+        if law.is_empty() {
+            bail!(pos, "el requires de un struct tiene que hablar de sus campos", "the `requires` of a struct must talk about its fields");
+        }
+        let params = law.iter().map(|i| &fields[*i as usize]).map(|(n, t)| Param { name: n, mode: Mode::Read, ty: t.clone(), pos }).collect();
+        let me = TypeE::Name(pos, name, generics.iter().map(|g| TypeE::Name(pos, g, vec![])).collect());
+        Ok(Some((
+            FnDecl {
+                name: LAW, pos: cond.pos, generics: generics.to_vec(), params, ret: TypeE::Name(pos, "bool", vec![]), requires: vec![], ensures: vec![],
+                body: Some(Expr { pos, k: E::Block(vec![cond]) }), self_ty: Some(me), is_std: self.is_std, is_test: false, c: None,
+            },
+            law,
+        )))
+    }
     fn fields(&mut self) -> R<Vec<(Name, TypeE)>> {
         let mut v = vec![];
         while !self.is("}") {
@@ -1018,6 +1079,13 @@ impl Parser {
                 };
                 let b = self.expr_stmt()?;
                 mk(E::Closure(ps, Rc::new(b)))
+            }
+            Tok::Ident(n @ ("all" | "any")) if self.quantifier() => {
+                self.bump();
+                let pat = self.pat1()?;
+                self.bump();
+                let e = Box::new(self.cond()?);
+                mk(E::Quant(n == "any", pat, e, Box::new(self.block()?)))
             }
             Tok::Ident(n) => {
                 self.bump();

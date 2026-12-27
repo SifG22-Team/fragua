@@ -19,6 +19,9 @@ use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+mod lists;
+use lists::*;
+
 /// Err: por qué se abandona.
 type M<T> = Result<T, &'static str>;
 
@@ -43,7 +46,7 @@ impl V {
     }
 }
 /// Lo que ya tiene letra: las mismas entradas dan siempre la misma.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
     Elem(u32, Poly),
     Part(u32, u32, u32),
@@ -61,6 +64,12 @@ enum Key {
     NoZero(u32),
     Text(Rc<str>),
     Flag(F),
+    /// Dos textos son iguales: 1 o 0.
+    Text2(u32, u32),
+    /// Qué elementos tiene una lista, sin contar el orden.
+    Bag(u32),
+    /// Todas las posiciones entre esas dos cumplen algo: 1 o 0.
+    All(u8, Vec<V>, Poly, Poly),
 }
 #[derive(Clone, Default)]
 struct St {
@@ -78,6 +87,8 @@ type Out = (St, Fl);
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Why {
     Ensures,
+    /// Lo que un struct cumple siempre.
+    Law,
     Requires,
     Overflow,
     Cast,
@@ -104,7 +115,7 @@ pub struct Verdict {
 impl Verdict {
     /// Cumple lo que promete (si termina).
     pub fn keeps(&self) -> bool {
-        self.gave_up.is_none() && self.open.iter().all(|o| o.0 != Why::Ensures)
+        self.gave_up.is_none() && !self.open.iter().any(|o| matches!(o.0, Why::Ensures | Why::Law))
     }
     /// Además no hay nada que la pare: ni desbordamientos, ni índices malos, ni panic.
     pub fn never_stops(&self) -> bool {
@@ -179,6 +190,20 @@ fn alone(p: &mut Program, known: &mut Known, id: usize) -> Rc<Verdict> {
         known.done.insert(id, v.clone());
         return v;
     };
+    let (mut v, more) = attempt(p, known, id, &body, false);
+    if more && !v.clean() {
+        // Con lo que hacen los bucles de las funciones a las que llama quizá sí. Cuesta bastante más.
+        let w = attempt(p, known, id, &body, true).0;
+        if w.gave_up.is_none() && (v.gave_up.is_some() || w.open.len() < v.open.len()) {
+            v = w;
+        }
+    }
+    let v = Rc::new(v);
+    known.done.insert(id, v.clone());
+    v
+}
+/// Con `follow`, entrando en las funciones cortas con un bucle. Dice si hay alguna.
+fn attempt(p: &mut Program, known: &mut Known, id: usize, body: &Rc<Body>, follow: bool) -> (Verdict, bool) {
     let inside = p.cx.fns[p.cx.insts[id].fid].is_std;
     let mut m = Prover {
         p,
@@ -194,6 +219,23 @@ fn alone(p: &mut Program, known: &mut Known, id: usize) -> Rc<Verdict> {
         atoms: 0,
         names: HashMap::new(),
         memo: BTreeMap::new(),
+        born: HashMap::new(),
+        defs: HashMap::new(),
+        types: HashMap::new(),
+        home: HashMap::new(),
+        bags: HashMap::new(),
+        quants: BTreeMap::new(),
+        log: None,
+        reading: 0,
+        loose: false,
+        blind: 0,
+        defined: false,
+        raw: 0,
+        laws: BTreeMap::new(),
+        models1: vec![],
+        orders: vec![],
+        mixed: false,
+        reads: any(&body.root, &mut |x| matches!(x.k, XK::Index(..) | XK::ForEach { .. })),
         opened: BTreeSet::new(),
         total: HashMap::new(),
         measure: None,
@@ -205,14 +247,14 @@ fn alone(p: &mut Program, known: &mut Known, id: usize) -> Rc<Verdict> {
         effort: 150,
         models: vec![],
         steps: 40_000,
+        follow,
+        loopy: false,
         v: Verdict::default(),
     };
-    if let Err(e) = m.function(&body) {
+    if let Err(e) = m.function(body) {
         m.v.gave_up = Some(e);
     }
-    let v = Rc::new(std::mem::take(&mut m.v));
-    known.done.insert(id, v.clone());
-    v
+    (std::mem::take(&mut m.v), m.loopy)
 }
 /// Lo que podría parar a `id` y a todo lo que alcanza, función a función.
 pub fn weak(p: &mut Program, known: &mut Known, id: usize, seen: &mut BTreeSet<usize>, out: &mut Vec<(usize, Rc<Verdict>)>) {
@@ -247,6 +289,7 @@ pub fn kids<'a>(x: &'a X, f: &mut dyn FnMut(&'a X)) {
     match &x.k {
         XK::Int(_) | XK::Float(_) | XK::Bool(_) | XK::Char(_) | XK::Str(_) | XK::Unit | XK::Foreign(_) | XK::Local(_) | XK::Closure(_) | XK::Break | XK::Continue => {}
         XK::Field(a, _) | XK::Deref(a) | XK::AddrOf(a) | XK::ToView(a) | XK::Neg(a) | XK::Not(a) | XK::Cast(a, _) | XK::Clone(a) | XK::Let(_, a) | XK::Discard(a) | XK::Loop(a) => f(a),
+        XK::Quant(_, a) => f(a),
         XK::Index(a, b) | XK::Bin(_, a, b) | XK::Cmp(_, a, b) | XK::And(a, b) | XK::Or(a, b) | XK::While(a, b) | XK::Assign(a, b) | XK::OpAssign(_, a, b) => {
             f(a);
             f(b)
@@ -332,21 +375,31 @@ enum Lp<'a> {
     /// Variable, lista, longitud, tipo, si cambia los elementos y si es un texto.
     Each(u32, u32, Poly, Ty, bool, bool, &'a X),
 }
+#[derive(Debug)]
 enum Cand {
     Rel(F),
     /// a·f(args) + b == c
     App { a: Poly, b: Poly, c: Poly, id: usize, args: Vec<Poly> },
-    Edge { id: u32, len: Poly, at: Poly },
+    /// En `at` del texto que hay en esa variable empieza una letra.
+    Edge { text: Place, at: Poly },
+    All(Guess),
 }
 impl Cand {
     /// Hay muchas relaciones sencillas y casi todas sobran: poco esfuerzo con cada una. Las que
     /// hablan de una función recursiva son pocas y cuestan más.
     fn effort(&self, full: usize) -> usize {
-        if matches!(self, Cand::App { .. }) { full } else { full.min(40) }
+        if matches!(self, Cand::App { .. } | Cand::All(_)) { full } else { full.min(40) }
     }
 }
 /// De un bucle: fórmulas que enseñar, valor de cada letra y relaciones que se conservan.
 type Study = (Vec<(String, Poly)>, BTreeMap<u32, Poly>, Vec<Cand>);
+/// Qué valen las letras de un bucle.
+enum Sub<'a> {
+    /// Lo mismo: se habla de la propia vuelta.
+    Same,
+    /// Lo que diga la función. Con `true`, de lo que no diga nada es que no ha cambiado.
+    To(&'a dyn Fn(u32) -> Option<Poly>, bool),
+}
 struct Hint {
     id: usize,
     args: Vec<Poly>,
@@ -372,6 +425,33 @@ struct Prover<'a> {
     atoms: u32,
     names: HashMap<u32, String>,
     memo: BTreeMap<Key, V>,
+    /// De qué sale cada letra que no es un dato de entrada.
+    born: HashMap<u32, Key>,
+    /// Cómo se hizo cada lista, de qué son sus elementos y qué elementos tiene.
+    defs: HashMap<u32, Def>,
+    types: HashMap<u32, Ty>,
+    bags: HashMap<u32, Poly>,
+    /// Las letras que son un elemento: de qué lista y en qué posición.
+    home: HashMap<u32, (u32, Poly)>,
+    quants: BTreeMap<u32, Quant>,
+    /// Lo que se va leyendo, si alguien lo pide.
+    log: Option<Vec<(u32, Poly)>>,
+    reading: u32,
+    /// Letras nuevas sin los límites de su tipo.
+    loose: bool,
+    /// > 0: no se sabe en qué posición se escribe.
+    blind: u32,
+    /// Lo que se promete tiene que poder calcularse: mirar fuera de una lista no es cierto ni falso.
+    defined: bool,
+    /// > 0: se está comprobando un struct recién cambiado, que aún no se sabe si cumple lo suyo.
+    raw: u32,
+    laws: BTreeMap<(Ty, V), F>,
+    /// De dónde sacar ideas para los bucles: lo prometido sobre todos, los órdenes que salen,
+    /// si se habla de «los mismos elementos» y si se leen listas.
+    models1: Vec<Model1>,
+    orders: Vec<Order>,
+    mixed: bool,
+    reads: bool,
     /// Aplicaciones ya desplegadas con la definición de la función.
     opened: BTreeSet<u32>,
     total: HashMap<usize, bool>,
@@ -388,6 +468,8 @@ struct Prover<'a> {
     /// Lo que se gasta como mucho en cada pregunta.
     effort: usize,
     steps: usize,
+    follow: bool,
+    loopy: bool,
     v: Verdict,
 }
 
@@ -469,7 +551,9 @@ impl Prover<'_> {
         let a = self.atom();
         let p = Poly::atom(a);
         if let Some(l) = limits(&k) {
-            self.axiom(&[a], within(&p, l));
+            if !self.loose {
+                self.axiom(&[a], within(&p, l));
+            }
             return V::Int(p);
         }
         if t == BOOL {
@@ -477,7 +561,9 @@ impl Prover<'_> {
             return V::Bool(F::eq0(&p.plus_int(-1)));
         }
         if self.is_seq(t) {
-            self.axiom(&[a], within(&p, (0, MOST)));
+            if !self.loose {
+                self.axiom(&[a], within(&p, (0, MOST)));
+            }
             return V::Seq(a, p);
         }
         match k {
@@ -493,7 +579,12 @@ impl Prover<'_> {
         if let Some(v) = self.memo.get(&k) {
             return v.clone();
         }
+        let was = self.atoms;
         let v = new(self);
+        // Con una sola letra se sabe cuál es; con más, no hace falta.
+        if self.atoms == was + 1 {
+            self.born.insert(self.atoms, k.clone());
+        }
         self.memo.insert(k, v.clone());
         v
     }
@@ -535,30 +626,7 @@ impl Prover<'_> {
             })
             .collect();
         let mut done = BTreeSet::new();
-        loop {
-            let size = got.len();
-            left.retain(|(f, s)| {
-                let hit = all || !s.is_disjoint(&seen);
-                if hit {
-                    got.push((*f).clone());
-                    seen.extend(s);
-                }
-                !hit
-            });
-            let new: Vec<u32> = seen.iter().filter(|a| !done.contains(*a)).copied().collect();
-            for a in &new {
-                done.insert(*a);
-                for f in self.axioms.get(a).into_iter().flatten() {
-                    f.atoms(&mut seen);
-                    if !got.contains(&**f) {
-                        got.push((**f).clone());
-                    }
-                }
-            }
-            if new.is_empty() && got.len() == size {
-                break;
-            }
-        }
+        self.gather(all, &mut left, &mut seen, &mut done, &mut got);
         // Con solo límites sueltos ya se ve a menudo, también en productos.
         if let F::Ge(p) = goal {
             // Lo lineal lo resuelve luego el símplex: propagar cotas solo compensa con productos.
@@ -596,6 +664,21 @@ impl Prover<'_> {
                 }
             }
         }
+        // Lo que se afirma de todos los elementos, en los que aparecen en la pregunta. Al usarlo
+        // aparecen otros: con unas pocas vueltas basta.
+        if !self.home.is_empty() || !self.quants.is_empty() {
+            let known = self.claims(facts);
+            let mut used = BTreeSet::new();
+            for _ in 0..3 {
+                let size = seen.len();
+                let more = self.instances(&got, &mut seen, &known, &mut used);
+                if more.is_empty() && seen.len() == size {
+                    break;
+                }
+                got.extend(more);
+                self.gather(all, &mut left, &mut seen, &mut done, &mut got);
+            }
+        }
         // Si ya se conoce un ejemplo en el que todo se cumple menos esto, no hay demostración.
         if let Some(i) = self.models.iter().rposition(|m| got.iter().all(|f| f.holds(m))) {
             let m = self.models.remove(i);
@@ -629,6 +712,33 @@ impl Prover<'_> {
         }
         self.known.asked.insert(got, (r, some));
         r
+    }
+    /// Añade a `got` lo que se sabe de las letras de `seen`, y de las que salgan con ellas.
+    fn gather(&self, all: bool, left: &mut Vec<(&F, BTreeSet<u32>)>, seen: &mut BTreeSet<u32>, done: &mut BTreeSet<u32>, got: &mut Vec<F>) {
+        loop {
+            let size = got.len();
+            left.retain(|(f, s)| {
+                let hit = all || !s.is_disjoint(seen);
+                if hit {
+                    got.push((*f).clone());
+                    seen.extend(s);
+                }
+                !hit
+            });
+            let new: Vec<u32> = seen.iter().filter(|a| !done.contains(*a)).copied().collect();
+            for a in &new {
+                done.insert(*a);
+                for f in self.axioms.get(a).into_iter().flatten() {
+                    f.atoms(seen);
+                    if !got.contains(&**f) {
+                        got.push((**f).clone());
+                    }
+                }
+            }
+            if new.is_empty() && got.len() == size {
+                return;
+            }
+        }
     }
     /// Entre qué números está `p`, mirando solo los límites sueltos de cada letra.
     fn span(&self, facts: &[F], p: &Poly, deep: bool) -> Span {
@@ -734,6 +844,9 @@ impl Prover<'_> {
             self.v.asked.insert((why, pos));
         }
         if self.spec > 0 || goal == F::True {
+            if self.defined && matches!(why, Why::Bounds | Why::Zero | Why::Requires) {
+                st.facts.push(goal);
+            }
             return;
         }
         let ok = self.prove(&st.facts, &goal);
@@ -766,12 +879,14 @@ impl Prover<'_> {
                 let n = if matches!(v, V::Int(_)) { loc.name.to_string() } else { format!("{}.len()", loc.name) };
                 s.into_iter().for_each(|a| drop(self.names.insert(a, n.clone())));
             }
+            self.uphold(&mut st, &v, loc.ty);
             st.vars.insert(*l, v);
         }
         for r in &b.requires {
             let f = self.formula(b, r, st.vars.clone())?;
             st.facts.push(f);
         }
+        st.vars = self.olds(b, st.vars.clone());
         // Las funciones que se nombran en lo prometido son buenas pistas para los bucles.
         let mut calls = vec![];
         for e in &b.ensures {
@@ -796,6 +911,22 @@ impl Prover<'_> {
                 }
             }
         }
+        // Y lo que se dice de todos los elementos, aquí o en un assert.
+        if !self.inside {
+            let names: BTreeMap<u32, u32> = (0..b.locals.len() as u32).map(|l| (l, l)).collect();
+            let mut m = vec![];
+            for x in b.ensures.iter().chain([&b.root]) {
+                self.find_models(b, x, &names, 0, &mut m);
+            }
+            // Leer lo prometido de una posición cualquiera enseña en qué orden va.
+            self.models1 = m;
+            for e in &b.ensures {
+                let mut vars = st.vars.clone();
+                let v = self.fresh(b.ret);
+                vars.insert(b.result.unwrap(), v);
+                self.formula(b, e, vars).ok();
+            }
+        }
         let start = st.clone();
         let d = self.p.cx.fns[self.p.cx.insts[self.nested[0]].fid].clone();
         if let Some(c) = d.c {
@@ -817,15 +948,26 @@ impl Prover<'_> {
                 }
                 b.ensures.iter().for_each(|e| self.compute(e, &st));
             }
-            b.requires.iter().for_each(|r| self.compute(r, &start));
+            b.requires.iter().chain(&b.olds).for_each(|r| self.compute(r, &start));
             return Ok(());
         }
         for (mut st, fl) in self.eval(&b.root, st)? {
             let (Fl::Val(v) | Fl::Return(v)) = fl else { continue };
+            if !b.ensures.is_empty() {
+                self.uphold(&mut st, &v, b.ret);
+                for (_, l) in &b.params {
+                    if let Some(v) = st.vars.get(l).cloned() {
+                        self.uphold(&mut st, &v, b.locals[*l as usize].ty);
+                    }
+                }
+            }
             for e in &b.ensures {
                 let mut vars = st.vars.clone();
                 vars.insert(b.result.unwrap(), v.clone());
-                let f = self.formula(b, e, vars)?;
+                self.defined = true;
+                let f = self.formula(b, e, vars);
+                self.defined = false;
+                let f = f?;
                 self.need(&mut st, f, Why::Ensures, e.pos);
             }
             // De una función genérica se comprueban al ejecutar aunque estén demostradas.
@@ -837,10 +979,61 @@ impl Prover<'_> {
             }
         }
         // Lo que pide la función se calcula al entrar: calcularlo tampoco puede pararla.
-        for r in &b.requires {
+        for r in b.requires.iter().chain(b.olds.iter().filter(|_| d.is_std || !promised(&d))) {
             self.compute(r, &start);
         }
         Ok(())
+    }
+    /// Un valor que existe cumple lo que promete su struct, y los que lleva dentro también.
+    fn uphold(&mut self, st: &mut St, v: &V, t: Ty) {
+        if self.spec > 0 || self.raw > 0 {
+            return;
+        }
+        let V::Make(_, fs) = v else { return };
+        let t = self.strip(t);
+        match self.k(t) {
+            K::Tuple(ts) => ts.into_iter().zip(fs).for_each(|(t, f)| self.uphold(st, f, t)),
+            K::Adt(d, _) if !self.p.cx.adts[d as usize].is_enum => {
+                let ts = self.p.cx.fields(t)[0].clone();
+                ts.into_iter().zip(fs).for_each(|(t, f)| self.uphold(st, f, t));
+                if let Some(f) = self.law(v, t) {
+                    if f != F::True && !st.facts.contains(&f) {
+                        st.facts.push(f);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    /// Lo que promete el struct `t`, dicho de este valor.
+    fn law(&mut self, v: &V, t: Ty) -> Option<F> {
+        let (V::Make(_, fs), K::Adt(d, targs)) = (v, self.k(t)) else { return None };
+        let d = self.p.cx.adts[d as usize].clone();
+        let law = d.law.as_ref()?;
+        let key = (t, v.clone());
+        if let Some(f) = self.laws.get(&key) {
+            return Some(f.clone());
+        }
+        let id = self.p.cx.inst(self.p.cx.methods[&(d.name, crate::parser::LAW)], targs);
+        let b = body_of(self.p, id)?;
+        let vars = b.params.iter().zip(law).map(|(p, i)| (p.1, fs[*i as usize].clone())).collect();
+        let was = std::mem::replace(&mut self.defined, true);
+        let f = self.formula(&b, &b.root, vars);
+        self.defined = was;
+        self.laws.insert(key, f.clone().ok()?);
+        f.ok()
+    }
+    /// Con lo que valía cada `old(…)`.
+    fn olds(&mut self, b: &Rc<Body>, mut vars: BTreeMap<u32, V>) -> BTreeMap<u32, V> {
+        for o in &b.olds {
+            let XK::Let(l, x) = &o.k else { unreachable!() };
+            let v = match self.value(b, x, &vars) {
+                Some(v) => v,
+                None => self.fresh(b.locals[*l as usize].ty),
+            };
+            vars.insert(*l, v);
+        }
+        vars
     }
     /// Una condición de un contrato, como código que se ejecuta: con números que tienen límite.
     fn compute(&mut self, x: &X, st: &St) {
@@ -850,6 +1043,10 @@ impl Prover<'_> {
     }
     /// Una condición de un contrato, como afirmación sobre las letras.
     fn formula(&mut self, b: &Rc<Body>, x: &X, vars: BTreeMap<u32, V>) -> M<F> {
+        self.contract(b, x, vars, true)
+    }
+    /// Con `value` a false, solo que se pueda calcular.
+    fn contract(&mut self, b: &Rc<Body>, x: &X, vars: BTreeMap<u32, V>, value: bool) -> M<F> {
         let was = std::mem::replace(&mut self.body, b.clone());
         self.spec += 1;
         let r = self.eval(x, St { vars, facts: vec![] });
@@ -858,7 +1055,7 @@ impl Prover<'_> {
         let mut ways = vec![];
         for (st, fl) in r? {
             if let Fl::Val(V::Bool(f)) = fl {
-                ways.push(F::all(st.facts.into_iter().chain([f])));
+                ways.push(F::all(st.facts.into_iter().chain([if value { f } else { F::True }])));
             }
         }
         Ok(F::any(ways))
@@ -1002,8 +1199,10 @@ impl Prover<'_> {
             }
             XK::Field(a, i) => {
                 let t = self.t(x);
+                let of = self.t(a);
                 let o = self.eval(a, st)?;
-                self.then(o, |s, st, v| {
+                self.then(o, |s, mut st, v| {
+                    s.uphold(&mut st, &v, of);
                     let v = s.part(&v, 0, *i, t)?;
                     Ok(val(st, v))
                 })
@@ -1107,14 +1306,14 @@ impl Prover<'_> {
             }
             XK::Cmp(op, a, c) => {
                 let m = if matches!(*op, "==" | "!=") { "eq" } else { "cmp" };
-                let mut own = false;
+                let (mut own, ty) = (false, self.t(a));
                 for a in [a, c] {
                     let t = self.t(a);
                     self.unseen(m, t);
                     own |= self.custom(m, t);
                 }
                 self.each(&[a, c], st, &mut |s, st, v| {
-                    let f = if own { s.unknown() } else { s.compare(op, &v[0], &v[1])? };
+                    let f = if own { s.unknown() } else { s.compare(op, &v[0], &v[1], ty)? };
                     Ok(val(st, V::Bool(f)))
                 })
             }
@@ -1212,8 +1411,13 @@ impl Prover<'_> {
             XK::List(v) => {
                 let xs: Vec<&X> = v.iter().collect();
                 self.each(&xs, st, &mut |s, st, v| {
-                    let id = s.atom();
                     let n = v.len() as i128;
+                    if s.spec == 0 && !s.inside {
+                        let new = s.made(Def::Lit(v), Poly::int(n));
+                        return Ok(val(st, new));
+                    }
+                    // En un contrato los números no tienen límite, y ahí dentro sí.
+                    let id = s.atom();
                     for (i, v) in v.into_iter().enumerate() {
                         s.memo.insert(Key::Elem(id, Poly::int(i as i128)), v);
                     }
@@ -1255,6 +1459,7 @@ impl Prover<'_> {
                     Ok(s.join(base, r))
                 })
             }
+            XK::Quant(any, run) => self.quantifier(*any, run, st),
             XK::Match { scrut, mode, arms } => {
                 let t = self.t(scrut);
                 let o = self.eval(scrut, st)?;
@@ -1471,18 +1676,25 @@ impl Prover<'_> {
         })
     }
     // ---- textos y trozos ----
-    fn texts(&mut self, v: &V, t: Ty, out: &mut Vec<(u32, Poly)>) {
+    fn texts(&mut self, v: &V, t: Ty, at: &mut Place, out: &mut Vec<Place>) {
         let t = self.strip(t);
         match (v, self.k(t)) {
-            (V::Seq(id, n), _) if t == STR || t == self.p.cx.string_ty() => out.push((*id, n.clone())),
+            (V::Seq(..), _) if t == STR || t == self.p.cx.string_ty() => out.push(at.clone()),
             (V::Make(0, fs), K::Tuple(_) | K::Adt(..)) => {
                 let ts = self.p.cx.fields(t).first().cloned().unwrap_or_default();
-                fs.iter().zip(ts).for_each(|(f, t)| self.texts(f, t, out));
+                for (i, (f, t)) in fs.iter().zip(ts).enumerate() {
+                    at.1.push(i as u32);
+                    self.texts(f, t, at, out);
+                    at.1.pop();
+                }
             }
             _ => {}
         }
     }
     fn element(&mut self, id: u32, len: &Poly, i: &Poly, t: Ty, text: bool) -> V {
+        if !text {
+            return self.read(id, i, t);
+        }
         let (own, at) = match self.cuts.get(&id) {
             Some((o, _, l)) => (*o, l.add(i)),
             None => (id, i.clone()),
@@ -1535,7 +1747,7 @@ impl Prover<'_> {
     }
 
     // ---- operaciones ----
-    fn compare(&mut self, op: &str, a: &V, b: &V) -> M<F> {
+    fn compare(&mut self, op: &str, a: &V, b: &V, t: Ty) -> M<F> {
         let eq = match (a, b) {
             (V::Int(a), V::Int(b)) => match op {
                 "<" => return Ok(F::lt(a, b)),
@@ -1544,9 +1756,7 @@ impl Prover<'_> {
                 ">=" => return Ok(F::ge(a, b)),
                 _ => F::eq(a, b),
             },
-            (V::Bool(a), V::Bool(b)) => F::any([F::all([a.clone(), b.clone()]), F::all([a.not(), b.not()])]),
-            (V::Make(k, _), V::Make(n, _)) if k != n => F::False,
-            (V::Make(_, x), V::Make(_, y)) if x.is_empty() && y.is_empty() => F::True,
+            _ if matches!(op, "==" | "!=") => self.equal(a, b, t),
             _ => self.unknown(),
         };
         Ok(match op {
@@ -1582,7 +1792,7 @@ impl Prover<'_> {
             let size = |b: &Poly| F::all([F::lt(&r, b), F::lt(&z.sub(&r), b)]);
             let f = F::all([
                 F::eq(a, &b.mul(&q).add(&r)),
-                F::any([F::all([F::ge0(a), F::ge0(&r)]), F::all([F::ge(&z, a), F::ge(&z, &r)])]),
+                F::any([F::all([F::ge0(a), F::ge0(&r)]), F::all([F::lt(a, &z), F::ge(&z, &r)])]),
                 match b.as_int() {
                     Some(n) => size(if n > 0 { b } else { &m }),
                     None => F::any([size(b), size(&m)]),
@@ -1712,8 +1922,23 @@ impl Prover<'_> {
                 self.write(st, a, V::Make(0, fs))
             }
             XK::Index(a, _) | XK::SliceRange(a, ..) => match self.peek(a, st)? {
-                V::Seq(_, n) => {
-                    let new = V::Seq(self.atom(), n);
+                V::Seq(old, n) => {
+                    let def = match (&x.k, &v) {
+                        _ if self.inside || self.is_text(a) => None,
+                        (XK::Index(_, i), _) => self.spot(i, st).map(|at| Def::Store { old, at, v }),
+                        (XK::SliceRange(_, lo, _, _), V::Seq(part, m)) => {
+                            let lo = match lo {
+                                Some(lo) => self.spot(lo, st),
+                                None => Some(Poly::int(0)),
+                            };
+                            lo.map(|lo| Def::Splice { old, hi: lo.add(m), lo, part: *part })
+                        }
+                        _ => None,
+                    };
+                    let new = match def {
+                        Some(d) => self.made(d, n),
+                        None => V::Seq(self.atom(), n),
+                    };
                     self.write(st, a, new)
                 }
                 _ => {
@@ -1856,6 +2081,27 @@ impl Prover<'_> {
                     self.unseen("show", a);
                 }
             }
+            "__law" => {
+                let XK::Call { fid, targs, args: fields } = &args[0].k else { unreachable!() };
+                let b = self.body.clone();
+                let id = self.p.callee(&b, *fid, targs);
+                let xs: Vec<&X> = fields.iter().map(|a| &a.1).collect();
+                self.raw += 1;
+                let r = self.each(&xs, st, &mut |s, mut st, v| {
+                    let b = body_of(s.p, id).unwrap();
+                    let vars = b.params.iter().map(|p| p.1).zip(v).collect();
+                    let was = std::mem::replace(&mut s.defined, true);
+                    let f = s.formula(&b, &b.root, vars);
+                    s.defined = was;
+                    s.need(&mut st, f?, Why::Law, x.pos);
+                    if s.spec == 0 && s.quiet == 0 {
+                        s.v.calls.insert(id);
+                    }
+                    Ok(val(st, UNIT_V))
+                });
+                self.raw -= 1;
+                return r;
+            }
             "__init" => {
                 let o = self.eval(&args[1], st)?;
                 return self.then(o, |s, mut st, v| {
@@ -1900,12 +2146,24 @@ impl Prover<'_> {
             if let ("__filled", [_, V::Int(n)]) = (d.name, v) {
                 self.also(id);
                 let new = match self.fits(st, n) {
+                    true if !self.inside => self.made(Def::Same(v[0].clone()), n.clone()),
                     true => V::Seq(self.atom(), n.clone()),
                     false => self.fresh(ret),
                 };
                 return Ok(Some(val(st.clone(), new)));
             }
+            if let ("same_items", [V::Seq(a, n), V::Seq(b, m)], true) = (d.name, v, d.is_std) {
+                self.also(id);
+                let t = self.elem_type(&self.body.clone(), &args[0].1);
+                let f = if self.plain(t) { F::all([F::eq(n, m), F::eq(&self.bag(*a), &self.bag(*b))]) } else { self.unknown() };
+                return Ok(Some(val(st.clone(), V::Bool(f))));
+            }
             return Ok((d.name == "__full").then(Vec::new));
+        }
+        if let (false, [V::Seq(a, n), rest @ ..], false) = (self.inside, v, matches!(d.self_ty, Some(TypeE::Name(_, "str" | "String", _)))) {
+            if let Some(o) = self.look(d, id, args, (*a, n), rest, ret, st)? {
+                return Ok(Some(o));
+            }
         }
         let of = args.first().map(|a| {
             let t = self.t(&a.1);
@@ -1918,7 +2176,22 @@ impl Prover<'_> {
         // Una lista que crece hasta `n`: si no cupiera, el programa se habría quedado sin memoria.
         let grown = |s: &mut Self, st: &mut St, n: Poly| -> M<Option<Vec<Out>>> {
             st.facts.push(within(&n, (0, MOST)));
-            let new = V::Seq(s.atom(), n);
+            // Qué hay ahora dentro.
+            let def = match (d.name, v) {
+                _ if s.inside || !list => None,
+                ("push", [V::Seq(old, at), v]) => Some(Def::Store { old: *old, at: at.clone(), v: v.clone() }),
+                ("clear", _) => Some(Def::Lit(vec![])),
+                ("extend", [V::Seq(old, lo), V::Seq(part, m)]) => Some(Def::Splice { old: *old, lo: lo.clone(), hi: lo.add(m), part: *part }),
+                ("resize", [V::Seq(old, lo), _, v]) => {
+                    let V::Seq(part, _) = s.made(Def::Same(v.clone()), n.clone()) else { unreachable!() };
+                    Some(Def::Splice { old: *old, lo: lo.clone(), hi: n.clone(), part })
+                }
+                _ => None,
+            };
+            let new = match def {
+                Some(d) => s.made(d, n),
+                None => V::Seq(s.atom(), n),
+            };
             s.write(st, &args[0].1, new)?;
             Ok(Some(val(st.clone(), UNIT_V)))
         };
@@ -2033,6 +2306,10 @@ impl Prover<'_> {
                 let part = V::Seq(self.atom(), part);
                 Some(vec![(yes, Fl::Val(V::Make(0, vec![part]))), (st.clone(), Fl::Val(V::Make(1, vec![])))])
             }
+            ("is_boundary", [V::Seq(a, n), V::Int(i)]) if text => {
+                let f = F::all([F::ge0(i), F::ge(n, i), self.edge(*a, n, i)]);
+                Some(val(st.clone(), V::Bool(f)))
+            }
             ("starts_with" | "ends_with", [V::Seq(a, n), V::Seq(_, m)]) if text => {
                 let at = if d.name == "ends_with" { n.sub(m) } else { m.clone() };
                 let f = self.unknown();
@@ -2114,12 +2391,13 @@ impl Prover<'_> {
         if let Some(s) = self.known.short.get(&id) {
             return *s;
         }
-        let mut n = 0;
+        let (mut n, mut loops) = (0, 0);
         let most = if self.p.cx.fns[self.p.cx.insts[id].fid].is_std { 90 } else { 600 };
         let long = any(&b.root, &mut |x| {
             n += 1;
-            n > most || matches!(x.k, XK::Foreign(_) | XK::While(..) | XK::Loop(_) | XK::ForRange { .. } | XK::ForEach { .. } | XK::Closure(_))
-        });
+            loops += matches!(x.k, XK::While(..) | XK::Loop(_) | XK::ForRange { .. } | XK::ForEach { .. }) as usize;
+            n > most || loops > most / 600 || matches!(x.k, XK::Foreign(_) | XK::Closure(_))
+        }) || loops > 0 && n > 120;
         let mut r = !long && !self.recursive(b, id);
         self.known.short.insert(id, false);
         // Si es larga y nada la para con ningún valor, basta con saber eso. Salvo al recorrer
@@ -2156,7 +2434,7 @@ impl Prover<'_> {
             for ((m, a), (_, l)) in args.iter().zip(&b.params) {
                 if *m == Mode::Mut {
                     let v = st.vars.get(l).cloned().ok_or("cambia algo que no sigo")?;
-                    let v = self.stir(&v, b.locals[*l as usize].ty);
+                    let v = if std { self.stir(&v, b.locals[*l as usize].ty) } else { v };
                     self.write(&mut back, a, v)?;
                 }
             }
@@ -2276,11 +2554,12 @@ impl Prover<'_> {
             let f = self.formula(b, r, st.vars.clone())?;
             st.facts.push(f);
         }
-        let was = std::mem::replace(&mut self.body, b.clone());
+        // Lo que vale una función no depende de quién pregunte.
+        let was = (std::mem::replace(&mut self.body, b.clone()), std::mem::replace(&mut self.defined, false));
         self.spec += 1;
         let r = self.eval(&b.root, st);
         self.spec -= 1;
-        self.body = was;
+        (self.body, self.defined) = was;
         Ok(r?
             .into_iter()
             .map(|(st, f)| {
@@ -2348,10 +2627,32 @@ impl Prover<'_> {
         });
         calls.into_iter().any(|(f, t)| self.p.callee(b, f, &t) == id)
     }
-    fn call(&mut self, id: usize, args: &[(Mode, X)], v: Vec<V>, ret: Ty, mut st: St, pos: Pos) -> M<Vec<Out>> {
+    fn call(&mut self, id: usize, args: &[(Mode, X)], v: Vec<V>, ret: Ty, st: St, pos: Pos) -> M<Vec<Out>> {
+        // `f(mut l[i], { i += 1; i })`: al volver, `i` ya no es la posición que se prestó.
+        let b = self.body.clone();
+        let mut touched = BTreeSet::new();
+        if args.iter().any(|a| a.0 == Mode::Mut) {
+            args.iter().for_each(|a| assigned(&b, &a.1, &mut touched));
+        }
+        let blind = !touched.is_empty();
+        self.blind += blind as u32;
         let d = self.p.cx.fns[self.p.cx.insts[id].fid].clone();
+        let before = (d.is_std && d.self_ty.is_some() && !self.inside).then(|| v.clone());
+        let mut r = self.call_(&d, id, args, v, ret, st, pos);
+        if let (Some(v), Ok(outs)) = (before, &mut r) {
+            for (st, fl) in outs {
+                if let Fl::Val(r) = fl {
+                    self.refine(&d, args, &v, st, r)?;
+                }
+            }
+        }
+        self.blind -= blind as u32;
+        r
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn call_(&mut self, d: &crate::parser::FnDecl, id: usize, args: &[(Mode, X)], v: Vec<V>, ret: Ty, mut st: St, pos: Pos) -> M<Vec<Out>> {
         if d.is_std {
-            if let Some(o) = self.library(&d, id, args, &v, ret, &mut st, pos)? {
+            if let Some(o) = self.library(d, id, args, &v, ret, &mut st, pos)? {
                 return Ok(o);
             }
         }
@@ -2396,9 +2697,21 @@ impl Prover<'_> {
                 let f = self.formula(&b, r, vars.clone())?;
                 self.need(&mut st2, f, Why::Requires, pos);
             }
+            // Una con un bucle cuesta más de seguir: se le da solo una parte de lo que queda, y si no
+            // le basta se devuelve.
+            let loops = any(&b.root, &mut |x| matches!(x.k, XK::While(..) | XK::Loop(_) | XK::ForRange { .. } | XK::ForEach { .. }));
+            let was = self.steps;
+            if loops {
+                self.steps /= 12;
+                self.loopy = true;
+            }
+            let given = self.steps;
             self.quiet += 1;
-            let o = self.within_std(id, &b, args, v.clone(), st2, pos);
+            let o = if loops && !self.follow { Err("no se sigue") } else { self.within_std(id, &b, args, v.clone(), st2, pos) };
             self.quiet -= 1;
+            if loops {
+                self.steps = if o.is_ok() { was - (given - self.steps) } else { was };
+            }
             if let Ok(o) = o {
                 if o.len() < 5 {
                     return Ok(o);
@@ -2406,6 +2719,21 @@ impl Prover<'_> {
             }
         }
         let mut vars: BTreeMap<u32, V> = b.params.iter().map(|p| p.1).zip(v.iter().cloned()).collect();
+        // En un contrato, una función que responde sí o no es lo que dice su cuerpo.
+        if self.spec > 0 && !d.is_std && b.requires.is_empty() && self.strip(ret) == BOOL && self.nested.len() < 5 && !self.nested.contains(&id) && !args.iter().any(|a| a.0 == Mode::Mut) && self.short(id, &b) {
+            self.nested.push(id);
+            let inside = std::mem::replace(&mut self.inside, false);
+            let f = self.formula(&b, &b.root, vars.clone());
+            let fine = if self.defined { self.contract(&b, &b.root, vars.clone(), false) } else { Ok(F::True) };
+            self.inside = inside;
+            self.nested.pop();
+            if let (Ok(f), Ok(fine)) = (f, fine) {
+                if self.defined {
+                    st.facts.push(fine);
+                }
+                return Ok(val(st, V::Bool(f)));
+            }
+        }
         let mut reqs = vec![];
         for r in &b.requires {
             reqs.push(self.formula(&b, r, vars.clone())?);
@@ -2428,6 +2756,7 @@ impl Prover<'_> {
             }
         }
         self.need(&mut st, reqs, Why::Requires, pos);
+        vars = self.olds(&b, vars);
         if d.c.is_some() {
             // Un texto con un 0 dentro no puede cruzar a C.
             for (v, (_, l)) in v.iter().zip(&b.params) {
@@ -2557,18 +2886,78 @@ impl Prover<'_> {
         }
         Ok((next, exits, done))
     }
-    fn hold(&mut self, c: &Cand, sub: &dyn Fn(u32) -> Option<Poly>) -> F {
-        match c {
-            Cand::Rel(f) => f.subst(sub),
-            Cand::Edge { id, len, at } => self.edge(*id, &len.subst(sub), &at.subst(sub)),
-            Cand::App { a, b, c, id, args } => {
-                let args = args.iter().map(|p| V::Int(p.subst(sub))).collect();
-                match self.app(*id, args) {
-                    V::Int(p) => F::eq(&a.subst(sub).mul(&p).add(&b.subst(sub)), &c.subst(sub)),
-                    _ => F::False,
-                }
+    /// Lo que dice la candidata cuando las variables valen `vars` y cada letra del bucle lo que
+    /// diga `sub`. None: ahí no se puede decir. `ka` es la primera letra del bucle.
+    fn hold(&mut self, c: &Cand, ka: u32, sub: &Sub, vars: &BTreeMap<u32, V>) -> Option<F> {
+        Some(match c {
+            Cand::Rel(f) => self.carry_all(f, ka, sub)?,
+            Cand::Edge { text, at } => {
+                let Some(V::Seq(id, n)) = text.get(vars).cloned() else { return None };
+                let at = self.carry(at, ka, sub)?;
+                self.edge(id, &n, &at)
             }
+            Cand::App { a, b, c, id, args } => {
+                let args = args.iter().map(|p| Some(V::Int(self.carry(p, ka, sub)?))).collect::<Option<_>>()?;
+                let V::Int(p) = self.app(*id, args) else { return None };
+                let (a, b, c) = (self.carry(a, ka, sub)?, self.carry(b, ka, sub)?, self.carry(c, ka, sub)?);
+                F::eq(&a.mul(&p).add(&b), &c)
+            }
+            Cand::All(g) => self.guess(g, &mut |s, p| s.carry(p, ka, sub), vars)?,
+        })
+    }
+    /// `p` con el valor nuevo de cada letra, también dentro de las cuentas: si cambia m, cambia
+    /// n / m. None si alguna no se puede seguir.
+    fn carry(&mut self, p: &Poly, ka: u32, sub: &Sub) -> Option<Poly> {
+        let Sub::To(to, same) = sub else { return Some(p.clone()) };
+        let mut s = BTreeSet::new();
+        p.atoms(&mut s);
+        let mut new: BTreeMap<u32, Poly> = BTreeMap::new();
+        for a in s.into_iter().filter(|a| *a >= ka) {
+            if let Some(v) = to(a) {
+                new.insert(a, v);
+                continue;
+            }
+            let Some(k) = self.born.get(&a).cloned() else {
+                // Una letra suelta: al salir del bucle, lo que cambia vale lo mismo que en la última vuelta.
+                if *same { continue } else { return None };
+            };
+            let v = match k {
+                Key::Quot(x, y) => {
+                    let (x, y) = (self.carry(&x, ka, sub)?, self.carry(&y, ka, sub)?);
+                    self.divide(&x, &y).0
+                }
+                Key::Rem(x, y) => {
+                    let (x, y) = (self.carry(&x, ka, sub)?, self.carry(&y, ka, sub)?);
+                    self.divide(&x, &y).1
+                }
+                Key::Op("floor", x, n, 0) => {
+                    let x = self.carry(&x, ka, sub)?;
+                    self.floor(&x, n.as_int()?).0
+                }
+                Key::App(id, args) => {
+                    let args = args.iter().map(|v| if let V::Int(p) = v { Some(V::Int(self.carry(p, ka, sub)?)) } else { None }).collect::<Option<_>>()?;
+                    int(&self.app(id, args)).ok()?
+                }
+                // De una lista que no cambia en el bucle.
+                Key::Elem(id, at) if id < ka => {
+                    let at = self.carry(&at, ka, sub)?;
+                    let t = *self.types.get(&id)?;
+                    int(&self.read(id, &at, t)).ok()?
+                }
+                _ => return None,
+            };
+            new.insert(a, v);
         }
+        Some(p.subst(&|a| new.get(&a).cloned()))
+    }
+    fn carry_all(&mut self, f: &F, ka: u32, sub: &Sub) -> Option<F> {
+        Some(match f {
+            F::Ge(p) => F::ge0(&self.carry(p, ka, sub)?),
+            F::Eq(p) => F::eq0(&self.carry(p, ka, sub)?),
+            F::And(v) => F::all(v.iter().map(|f| self.carry_all(f, ka, sub)).collect::<Option<Vec<_>>>()?),
+            F::Or(v) => F::any(v.iter().map(|f| self.carry_all(f, ka, sub)).collect::<Option<Vec<_>>>()?),
+            f => f.clone(),
+        })
     }
     fn repeat(&mut self, l: Lp, body: &X, cond: Option<&X>, st: St) -> M<Vec<Out>> {
         if self.spec > 0 {
@@ -2594,7 +2983,7 @@ impl Prover<'_> {
             mid.vars.insert(*v, new);
         }
         self.quiet += 1;
-        let r = self.study(&l, cond, &st, &mut mid, ka, &leaf, &shapes);
+        let r = self.study(&l, body, cond, &st, &mut mid, ka, &leaf, &shapes);
         self.quiet -= 1;
         let (formulas, solved, keep) = r?;
         if self.quiet == 0 {
@@ -2629,8 +3018,8 @@ impl Prover<'_> {
         mid.facts = st.facts;
         mid.facts.extend(solved.iter().map(|(a, p)| F::eq(&Poly::atom(*a), &p.subst(&last))));
         for c in &keep {
-            let f = self.hold(c, &last);
-            mid.facts.push(f);
+            let f = self.hold(c, ka, &Sub::To(&last, true), &mid.vars);
+            mid.facts.extend(f);
         }
         // Con una fórmula entera, la variable vale eso: así un bucle de fuera puede seguirla.
         let whole = |a: u32| solved.get(&a).map(|p| p.subst(&last)).filter(|p| p.0.values().all(|c| c.d == 1));
@@ -2645,7 +3034,7 @@ impl Prover<'_> {
     }
     /// Averigua qué se cumple en toda vuelta y lo añade a `mid`.
     #[allow(clippy::too_many_arguments)]
-    fn study(&mut self, l: &Lp, cond: Option<&X>, st: &St, mid: &mut St, ka: u32, leaf: &[(u32, String, Poly)], shapes: &[(u32, V)]) -> M<Study> {
+    fn study(&mut self, l: &Lp, body: &X, cond: Option<&X>, st: &St, mid: &mut St, ka: u32, leaf: &[(u32, String, Poly)], shapes: &[(u32, V)]) -> M<Study> {
         let k = Poly::atom(ka);
         let mark = self.atoms;
         let after = |s: &mut Self, next: &[St]| -> Vec<Vec<Option<Poly>>> {
@@ -2669,13 +3058,6 @@ impl Prover<'_> {
         }
         let ends = after(self, &next);
         let mut there = BTreeSet::new();
-        fn letters(v: &V, out: &mut BTreeSet<u32>) {
-            match v {
-                V::Int(p) | V::Seq(_, p) => p.atoms(out),
-                V::Make(_, v) => v.iter().for_each(|v| letters(v, out)),
-                _ => {}
-            }
-        }
         shapes.iter().for_each(|(v, _)| letters(&mid.vars[v], &mut there));
         let mut solved: BTreeMap<u32, Poly> = BTreeMap::new();
         loop {
@@ -2746,7 +3128,9 @@ impl Prover<'_> {
             let mut range: Option<(Q, Q)> = None;
             for (st, e) in next.iter().zip(&ends) {
                 let Some(d) = e[j].as_ref().map(|e| e.sub(&Poly::atom(*a))) else { range = None; break };
-                let (Some(l), Some(h)) = exact(|| self.span(&st.facts, &d, false)).unwrap_or((None, None)) else { range = None; break };
+                let mut facts = st.facts.clone();
+                facts.extend(self.about(&st.facts, &d));
+                let (Some(l), Some(h)) = exact(|| self.span(&facts, &d, false)).unwrap_or((None, None)) else { range = None; break };
                 range = Some(range.map_or((l, h), |(x, y)| (if l.add(x.neg()).n < 0 { l } else { x }, if h.add(y.neg()).n > 0 { h } else { y })));
             }
             if let Some((l, h)) = range.filter(|r| r.0.n.abs() < 1 << 40 && r.1.n.abs() < 1 << 40) {
@@ -2755,16 +3139,28 @@ impl Prover<'_> {
                 cands.push(Cand::Rel(F::ge(&p, &entry.add(&k.scale(l)))));
             }
         }
+        // Lo que suman varios contadores: si en cada camino suben tanto como otro, siguen igual.
+        let steps: Vec<(u32, &Poly, Vec<Q>)> = all
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| there.contains(&l.0))
+            .filter_map(|(j, (a, _, entry))| Some((*a, entry, ends.iter().map(|e| e[j].as_ref()?.sub(&Poly::atom(*a)).constant()).collect::<Option<_>>()?)))
+            .take(8)
+            .collect();
+        for c in exact(|| balance(&steps.iter().map(|s| s.2.clone()).collect::<Vec<_>>(), ends.len())).unwrap_or_default() {
+            let sum = c.iter().zip(&steps).fold(Poly::default(), |s, (c, (a, entry, _))| s.plus(&Poly::atom(*a).sub(entry), *c));
+            cands.push(Cand::Rel(F::eq0(&sum)));
+        }
         // En un texto, el sitio por donde se va suele ser el principio de una letra.
         if self.slices {
             let mut texts = vec![];
             for (v, x) in &mid.vars {
                 let t = self.body.locals[*v as usize].ty;
-                self.texts(x, t, &mut texts);
+                self.texts(x, t, &mut Place(*v, vec![]), &mut texts);
             }
-            for (id, len) in texts.into_iter().take(3) {
+            for text in texts.into_iter().take(3) {
                 for (a, ..) in leaf.iter().filter(|l| !l.1.ends_with(".len()")).take(6) {
-                    cands.push(Cand::Edge { id, len: len.clone(), at: Poly::atom(*a) });
+                    cands.push(Cand::Edge { text: text.clone(), at: Poly::atom(*a) });
                 }
             }
         }
@@ -2821,6 +3217,8 @@ impl Prover<'_> {
             }
             self.hints.push(Hint { id: h.id, args: h.args.clone(), value: h.value.clone() });
         }
+        let bounds: Vec<Poly> = bounds.into_iter().collect();
+        cands.extend(self.guesses(l, body, st, mid, &k, leaf, &bounds, shapes).into_iter().map(Cand::All));
         // Al entrar (k = 0)...
         let start = |a: u32| if a == ka { Some(Poly::int(0)) } else { all.iter().find(|l| l.0 == a).map(|l| l.2.clone()) };
         let mut keep = vec![];
@@ -2828,12 +3226,13 @@ impl Prover<'_> {
         let mut seen = BTreeSet::new();
         for c in cands {
             // Cada relación, una vez; y las que ya son verdad por sí solas no enseñan nada.
-            if let Cand::Rel(f) = &c {
-                if *f == F::True || !seen.insert(f.clone()) {
-                    continue;
+            if !matches!(c, Cand::App { .. }) {
+                match self.hold(&c, ka, &Sub::Same, &mid.vars) {
+                    Some(f) if f != F::True && seen.insert(f.clone()) => {}
+                    _ => continue,
                 }
             }
-            let f = self.hold(&c, &start);
+            let Some(f) = self.hold(&c, ka, &Sub::To(&start, false), &st.vars) else { continue };
             self.effort = c.effort(effort);
             if self.prove(&st.facts, &f) {
                 keep.push(c);
@@ -2843,10 +3242,11 @@ impl Prover<'_> {
         for _ in 0..12 {
             let mut now = mid.clone();
             let base = now.facts.len();
-            for c in &keep {
-                let f = self.hold(c, &|_| None);
-                now.facts.push(f);
-            }
+            keep.retain(|c| {
+                let f = self.hold(c, ka, &Sub::Same, &mid.vars);
+                now.facts.extend(f.iter().cloned());
+                f.is_some()
+            });
             self.effort = effort;
             let (next, ..) = self.turn(l, now.clone(), &k)?;
             let ends = after(self, &next);
@@ -2856,7 +3256,8 @@ impl Prover<'_> {
                 self.effort = c.effort(effort);
                 for (st, e) in next.iter().zip(&ends) {
                     let e: Vec<Poly> = e.iter().map(|p| p.clone().unwrap_or_else(|| Poly::atom(self.atom()))).collect();
-                    let f = self.hold(&c, &|a| if a == ka { Some(k.plus_int(1)) } else { all.iter().position(|l| l.0 == a).map(|j| e[j].clone()) });
+                    let after = |a: u32| if a == ka { Some(k.plus_int(1)) } else { all.iter().position(|l| l.0 == a).map(|j| e[j].clone()) };
+                    let Some(f) = self.hold(&c, ka, &Sub::To(&after, false), &st.vars) else { continue 'c };
                     // Primero sin las demás candidatas, que suelen estorbar más que ayudar.
                     let few: Vec<F> = st.facts.iter().enumerate().filter(|(j, _)| *j < base || *j >= base + size || *j == base + i).map(|f| f.1.clone()).collect();
                     if !self.prove(&few, &f) && !self.prove(&st.facts, &f) {
@@ -2868,7 +3269,12 @@ impl Prover<'_> {
             keep = left;
             if keep.len() == size {
                 self.effort = effort;
-                *mid = now;
+                self.widest(&mut keep, &now.facts);
+                trim(&mut keep, &|p| if let Some(V::Seq(_, n)) = p.get(&mid.vars) { Some(n.clone()) } else { None });
+                for c in &keep {
+                    let f = self.hold(c, ka, &Sub::Same, &mid.vars);
+                    mid.facts.extend(f);
+                }
                 let names = all.iter().filter_map(|(a, n, _)| Some((n.clone(), solved.get(a)?.clone())));
                 let curved = |p: &Poly| p.0.keys().any(|m| m.iter().filter(|a| **a == ka).count() > 1);
                 return Ok((names.filter(|(_, p)| curved(p)).collect(), solved, keep));
@@ -2924,6 +3330,27 @@ fn settle(like: &V, was: &V, ends: &[&V]) -> V {
         _ => like.clone(),
     }
 }
+/// Combinaciones de las filas que dan cero en todas las columnas.
+fn balance(rows: &[Vec<Q>], width: usize) -> Vec<Vec<Q>> {
+    let n = rows.len();
+    // Cada fila lleva apuntado de qué combinación sale.
+    let mut m: Vec<Vec<Q>> = rows.iter().enumerate().map(|(i, r)| r.iter().copied().chain((0..n).map(|j| if i == j { Q::ONE } else { Q::ZERO })).collect()).collect();
+    let mut top = 0;
+    for c in 0..width {
+        let Some(p) = (top..n).find(|i| m[*i][c].n != 0) else { continue };
+        m.swap(top, p);
+        for i in top + 1..n {
+            let k = m[i][c].mul(m[top][c].inv()).neg();
+            if k.n != 0 {
+                for j in 0..width + n {
+                    m[i][j] = m[i][j].add(m[top][j].mul(k));
+                }
+            }
+        }
+        top += 1;
+    }
+    m[top..].iter().map(|r| r[width..].to_vec()).filter(|r| r.iter().filter(|c| c.n != 0).count() > 1).collect()
+}
 fn gcd_small(a: i128, b: i128) -> i128 {
     if b == 0 { a } else { gcd_small(b, a % b) }
 }
@@ -2953,11 +3380,29 @@ fn power_sum(e: usize, k: u32) -> Poly {
     r.scale(Q::new(1, e as i128 + 1))
 }
 
+/// Lo que esta función comprueba al ejecutarse y está demostrado que nunca falla.
+pub fn safe(p: &mut Program, known: &mut Known, id: usize) -> BTreeSet<(Why, Pos)> {
+    let v = alone(p, known, id);
+    if v.gave_up.is_some() {
+        return BTreeSet::new();
+    }
+    v.asked.iter().filter(|a| !v.open.contains(a)).copied().collect()
+}
+
 /// Las funciones del usuario que prometen algo y no son genéricas.
-pub fn promises(p: &Program, first: usize) -> Vec<usize> {
-    (first..p.cx.fns.len())
-        .filter(|f| promised(&p.cx.fns[*f]))
-        .collect()
+pub fn promises(p: &mut Program, first: usize) -> Vec<usize> {
+    let mut v: Vec<usize> = (first..p.cx.fns.len()).filter(|f| promised(&p.cx.fns[*f])).collect();
+    // Y las que crean o cambian un struct que promete algo.
+    if p.cx.adts.iter().any(|a| a.law.is_some()) {
+        for f in everything(p, first) {
+            let id = p.cx.inst(f, vec![]);
+            if !v.contains(&f) && body_of(p, id).is_some_and(|b| b.closures.iter().map(|c| &c.body).chain([&b.root]).any(|x| any(x, &mut |x| matches!(x.k, XK::Intrin("__law", ..))))) {
+                v.push(f);
+            }
+        }
+        v.sort();
+    }
+    v
 }
 fn promised(d: &crate::parser::FnDecl) -> bool {
     !d.ensures.is_empty() && d.c.is_none() && d.generics.is_empty() && !d.params.iter().any(|p| matches!(p.ty, TypeE::Fn(..)))
@@ -2969,7 +3414,7 @@ pub fn everything(p: &Program, first: usize) -> Vec<usize> {
     (first..p.cx.fns.len()).filter(|i| whole(&p.cx.fns[*i])).collect()
 }
 /// Todo lo que se puede demostrar, en el orden del texto: promesas y pruebas con parámetros.
-pub fn subjects(p: &Program, first: usize) -> Vec<usize> {
+pub fn subjects(p: &mut Program, first: usize) -> Vec<usize> {
     let mut v = promises(p, first);
     v.extend((first..p.cx.fns.len()).filter(|i| p.cx.fns[*i].is_test && !p.cx.fns[*i].params.is_empty()));
     v.sort_by_key(|i| (p.cx.fns[*i].pos.file, p.cx.fns[*i].pos.line));

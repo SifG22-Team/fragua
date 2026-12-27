@@ -53,6 +53,12 @@ struct Fx {
     n: u32,
     guards: u32,
     term: bool,
+    /// Sus promesas están demostradas: no se comprueban.
+    sure: bool,
+    /// Versión que no mira lo que pide la función.
+    bare: bool,
+    /// Lo que está demostrado que no puede pasar aquí: no se comprueba.
+    safe: std::collections::BTreeSet<(crate::prove::Why, Pos)>,
     locals: Vec<String>,
     flags: Vec<Option<String>>,
     scopes: Vec<Vec<DropItem>>,
@@ -62,6 +68,8 @@ struct Fx {
     ret_ty: Option<Ty>,
     /// Función que puede llamarse a sí misma al final saltando a su principio.
     tail: Option<usize>,
+    /// Con promesas que comprobar, los parámetros se destruyen después de mirarlas: 1; si no, 0.
+    keep: usize,
     /// Lo acumulado por esos saltos, y dónde estaba la suma.
     acc: Option<(String, Pos)>,
 }
@@ -75,6 +83,9 @@ pub struct Cg {
     /// Funciones de C ya declaradas.
     foreign: HashSet<Name>,
     pub proved: std::collections::HashSet<usize>,
+    /// Quitar las comprobaciones que estén demostradas.
+    pub lean: bool,
+    known: crate::prove::Known,
     pub p: Program,
     f: Fx,
     b: Option<Rc<Checked>>,
@@ -84,8 +95,9 @@ pub struct Cg {
     decls: BTreeSet<String>,
     glue_done: HashSet<(Glue, Ty)>,
     glue_todo: Vec<(Glue, Ty)>,
-    need: Vec<usize>,
-    needed: HashSet<usize>,
+    need: Vec<(usize, bool)>,
+    needed: HashSet<(usize, bool)>,
+    closed: HashSet<u32>,
     files: Vec<String>,
 }
 
@@ -93,20 +105,20 @@ impl Cg {
     pub fn new(p: Program, files: Vec<String>) -> Self {
         Cg {
             foreign: HashSet::new(),
-            proved: Default::default(), p, f: Fx::default(), b: None, out: String::new(), globals: String::new(), strs: HashMap::new(),
-            decls: BTreeSet::new(), glue_done: HashSet::new(), glue_todo: vec![], need: vec![], needed: HashSet::new(), files,
+            proved: Default::default(), lean: false, known: Default::default(), p, f: Fx::default(), b: None, out: String::new(), globals: String::new(), strs: HashMap::new(),
+            decls: BTreeSet::new(), glue_done: HashSet::new(), glue_todo: vec![], need: vec![], needed: HashSet::new(), closed: HashSet::new(), files,
         }
     }
 
     /// Genera el programa entero a partir de sus funciones de entrada.
     pub fn program(mut self, entries: &[usize], main_result: bool) -> R<String> {
         for e in entries {
-            self.want(*e);
+            self.want(*e, false);
         }
         loop {
-            if let Some(id) = self.need.pop() {
+            if let Some((id, bare)) = self.need.pop() {
                 self.p.ensure(id)?;
-                self.function(id)?;
+                self.function(id, bare)?;
             } else if let Some((g, t)) = self.glue_todo.pop() {
                 self.glue_fn(g, t)?;
             } else {
@@ -144,11 +156,16 @@ impl Cg {
         Ok(format!("{}\n{}\n{}\n{}", decls.join("\n"), self.globals, self.out, m))
     }
 
-    fn want(&mut self, id: usize) -> String {
-        if self.needed.insert(id) && self.p.cx.fns[self.p.cx.insts[id].fid].body.is_some() {
-            self.need.push(id);
+    /// Con `bare`, la versión que no mira lo que pide: para quien ha demostrado que lo cumple.
+    fn want(&mut self, id: usize, bare: bool) -> String {
+        if self.needed.insert((id, bare)) && self.p.cx.fns[self.p.cx.insts[id].fid].body.is_some() {
+            self.need.push((id, bare));
         }
-        self.p.cx.insts[id].name.clone()
+        self.name(id, bare)
+    }
+    fn name(&self, id: usize, bare: bool) -> String {
+        let n = &self.p.cx.insts[id].name;
+        if bare { format!("{}.ok\"", n.trim_end_matches('"')) } else { n.clone() }
     }
 
     // ---- escritura ----
@@ -377,6 +394,17 @@ impl Cg {
         }
     }
     fn trap_if(&mut self, bad: &str, call: &str, args: &str, pos: Pos) {
+        use crate::prove::Why;
+        let why = match call {
+            "rt_overflow" => Some(Why::Overflow),
+            "rt_bounds" | "rt_slice" | "rt_cut_panic" => Some(Why::Bounds),
+            "rt_cast" => Some(Why::Cast),
+            "rt_div_zero" => Some(Why::Zero),
+            _ => None,
+        };
+        if why.is_some_and(|w| self.f.safe.contains(&(w, pos))) {
+            return;
+        }
         let (t, ok) = (self.label(), self.label());
         self.decl("declare i1 @llvm.expect.i1(i1, i1)");
         let c = self.v(format!("call i1 @llvm.expect.i1(i1 {bad}, i1 false)"));
@@ -546,6 +574,10 @@ impl Cg {
             }
             _ => return Ok(false),
         };
+        // Volver arriba no pasa por lo que pide la función.
+        if self.f.bare && !self.f.safe.contains(&(crate::prove::Why::Requires, call.pos)) {
+            return Ok(false);
+        }
         let XK::Call { args, .. } = &call.k else { unreachable!() };
         // Una vista solo vale si no puede mirar algo de esta vuelta.
         fn steady(x: &X) -> bool {
@@ -708,7 +740,7 @@ impl Cg {
         out
     }
 
-    fn function(&mut self, id: usize) -> R<()> {
+    fn function(&mut self, id: usize, bare: bool) -> R<()> {
         let Some(Some(Slot::Done(c, _))) = self.p.slots.get(id) else { unreachable!() };
         let c = c.clone();
         let old_b = self.b.replace(c.clone());
@@ -717,18 +749,30 @@ impl Cg {
         self.ret_slot(b.ret);
         let ps = self.params(&b.params);
         let proved = self.proved.contains(&id);
+        self.f.sure = proved;
+        let fid = self.p.cx.insts[id].fid;
+        if self.lean && !self.p.cx.fns[fid].is_std {
+            self.f.safe = crate::prove::safe(&mut self.p, &mut self.known, id);
+        }
         if b.result.is_none() || proved {
             self.f.tail = Some(id);
             self.at("top");
         }
-        for r in &b.requires {
+        self.f.bare = bare;
+        for r in b.requires.iter().filter(|_| !bare) {
             let v = self.scoped(|s| s.val(r))?;
             let bad = self.v(format!("xor i1 {v}, true"));
             self.trap_if(&bad, "rt_requires", "", r.pos);
         }
+        if !proved && b.result.is_some() {
+            self.f.keep = 1;
+            for o in &b.olds {
+                self.scoped(|s| s.val(o))?;
+            }
+        }
         let rp = self.f.ret_ptr.clone();
         self.scoped(|s| s.into(&b.root, &rp))?;
-        self.emit_drops(0);
+        self.emit_drops(self.f.keep);
         if let (Some(r), false) = (b.result, proved) {
             self.br("fin");
             self.at("fin");
@@ -744,12 +788,13 @@ impl Cg {
                 let bad = self.v(format!("xor i1 {v}, true"));
                 self.trap_if(&bad, "rt_ensures", "", e.pos);
             }
+            self.emit_drops(0);
             // La etiqueta `fin` ya está abierta: `end` añade solo el retorno.
             self.f.term = true;
-            let name = self.p.cx.insts[id].name.clone();
+            let name = self.name(id, bare);
             self.end(old, &name, ps, "");
         } else {
-            let name = self.p.cx.insts[id].name.clone();
+            let name = self.name(id, bare);
             self.end(old, &name, ps, "");
         }
         self.b = old_b;
@@ -768,7 +813,9 @@ impl Cg {
             let s = self.off(&env, 8 * k as u64);
             self.e(format!("store ptr {m}, ptr {s}"));
         }
+        let (start, safe) = (self.out.len(), self.f.safe.clone());
         let old = self.begin(c.body.locals.len(), cl.ret);
+        self.f.safe = safe;
         self.ret_slot(cl.ret);
         for (k, l) in cl.captures.iter().enumerate() {
             let s = self.off("%env", 8 * k as u64);
@@ -781,6 +828,10 @@ impl Cg {
         self.emit_drops(0);
         // `sret` debe ir el primero, así que el entorno se inserta después.
         self.end(old, &format!("clo.{}", cl.gid), ps, "inlinehint ");
+        // La función puede escribirse dos veces, pero sus cierres solo una.
+        if !self.closed.insert(cl.gid) {
+            self.out.truncate(start);
+        }
         if !self.globals.contains("!0 = !{}") {
             self.globals.push_str("!0 = !{}\n");
         }
@@ -932,7 +983,8 @@ impl Cg {
             XK::Call { fid, targs, args } => {
                 let b = self.b.clone().unwrap();
                 let id = self.p.callee(&b.body, *fid, targs);
-                let name = self.want(id);
+                let bare = self.f.safe.contains(&(crate::prove::Why::Requires, x.pos)) && !self.p.cx.fns[*fid].requires.is_empty();
+                let name = self.want(id, bare);
                 (name, args, self.p.cx.fns[*fid].body.is_none())
             }
             XK::CallLocal(l, args) => {
@@ -970,7 +1022,7 @@ impl Cg {
         let fid = self.p.cx.methods[&(head, m)];
         let id = self.p.cx.inst(fid, targs);
         self.p.ensure(id)?;
-        let n = self.want(id);
+        let n = self.want(id, false);
         Ok(self.emit_call(&n, args, ret, dst, false))
     }
     fn push_str(&mut self, out: &str, v: &str) -> R<()> {
@@ -1368,6 +1420,7 @@ impl Cg {
                 self.at(&end);
                 String::new()
             }
+            XK::Quant(_, a) => self.val(a)?,
             XK::Return(v) => {
                 if let Some(v) = v {
                     let p = self.f.ret_ptr.clone();
@@ -1376,7 +1429,7 @@ impl Cg {
                         let rt = self.f.ret_ty.unwrap();
                         let m = self.alloca(rt);
                         self.into(v, &m)?;
-                        self.emit_drops(0);
+                        self.emit_drops(self.f.keep);
                         self.copy(rt, &m, &p);
                         let l = self.f.ret_label.clone();
                         self.br(&l);
@@ -1384,7 +1437,7 @@ impl Cg {
                     }
                     self.into(v, &p)?;
                 }
-                self.emit_drops(0);
+                self.emit_drops(self.f.keep);
                 let l = self.f.ret_label.clone();
                 self.br(&l);
                 String::new()
@@ -1956,6 +2009,17 @@ impl Cg {
             "__take" => {
                 let p = self.place(&args[0])?;
                 return Ok(self.load(ret, &p));
+            }
+            // Un struct que cumple siempre algo: si está demostrado, no se mira.
+            "__law" => {
+                if !self.f.sure {
+                    let v = self.val(&args[0])?;
+                    let bad = self.v(format!("xor i1 {v}, true"));
+                    let name = self.p.cx.show(t);
+                    let name = self.string(&format!("{name}\0"));
+                    self.trap_if(&bad, "rt_law", &format!("ptr {name}"), args[0].pos);
+                }
+                return Ok(String::new());
             }
             "__init" => {
                 let at = self.t(&args[1]);

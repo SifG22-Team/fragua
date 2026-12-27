@@ -14,7 +14,7 @@ use std::process::Command;
 use std::rc::Rc;
 
 /// Texto en Fragua que inventa un valor de este tipo, y cómo enseñarlo.
-fn make(cx: &Cx, t: &TypeE, deep: u32) -> Option<String> {
+fn make(cx: &mut Cx, t: &TypeE, deep: u32) -> Option<String> {
     Some(match t {
         TypeE::Name(_, n, a) => {
             let r = |lo: i64, hi: i64| format!("(__any_int({lo}, {hi}) as {n})");
@@ -38,7 +38,7 @@ fn make(cx: &Cx, t: &TypeE, deep: u32) -> Option<String> {
                 ("Option", [t]) => format!("__any_option(|| {})", make(cx, t, deep + 1)?),
                 ("Box", [t]) => format!("Box.new({})", make(cx, t, deep + 1)?),
                 (n, []) => {
-                    let d = &cx.adts[*cx.adt_by_name.get(n)? as usize];
+                    let d = cx.adts[*cx.adt_by_name.get(n)? as usize].clone();
                     if !d.generics.is_empty() || deep > 7 {
                         return None;
                     }
@@ -57,7 +57,12 @@ fn make(cx: &Cx, t: &TypeE, deep: u32) -> Option<String> {
                         return Some(if n == 0 { last } else { format!("(match __any_int(0, {n}) {{ {arms}_ => {last} }})") });
                     }
                     let f: Option<Vec<_>> = d.variants[0].1.iter().map(|(f, t)| Some(format!("{f}: {}", make(cx, t, deep + 1)?))).collect();
-                    format!("{n} {{ {} }}", f?.join(", "))
+                    let new = format!("{n} {{ {} }}", f?.join(", "));
+                    let Some(law) = &d.law else { return Some(new) };
+                    let ok = intern(&format!("__req_{n}"));
+                    cx.alias(ok, cx.methods[&(d.name, LAW)]);
+                    let fs: Vec<_> = law.iter().map(|i| format!("x.{}", d.variants[0].1[*i as usize].0)).collect();
+                    format!("__any_lawful(|| {new}, |x| {ok}({}))", fs.join(", "))
                 }
                 _ => return None,
             }
@@ -98,7 +103,7 @@ pub fn driver(cx: &mut Cx, add: &mut dyn FnMut(String) -> u16, fid: usize) -> Op
     }
     let unit = matches!(&d.ret, TypeE::Tuple(v) if v.is_empty());
     let text = format!(
-        "fn __probe_{fid}() {{\n    rt_limit()\n    while rt_case() == 1 {{\n{lets}        if __req_{fid}({}) {{\n            rt_ready()\n            if rt_replay() == 1 {{\n{shows}            }}\n            {}__fn_{fid}({})\n        }}\n    }}\n}}\n",
+        "fn __probe_{fid}() {{\n    rt_limit()\n    while rt_case() == 1 {{\n{lets}        if rt_voided() == 0 && __req_{fid}({}) {{\n            rt_ready()\n            if rt_replay() == 1 {{\n{shows}            }}\n            {}__fn_{fid}({})\n        }}\n    }}\n}}\n",
         plain.join(", "),
         if unit { "" } else { "_ = " },
         call.join(", ")

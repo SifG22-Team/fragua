@@ -1,0 +1,25 @@
+// trampa: a b c d e f g h i j k l
+struct Nunca { n: int }
+    requires n > 5 && n < 3
+struct Hora { h: int, m: int }
+    requires h >= 0 && h < 24 && m >= 0 && m < 60
+struct Cursor { texto: str, pos: int }
+    requires pos >= 0 && pos <= texto.len()
+struct Raro { l: List<int> }
+    requires l[0] > 0
+// Un `None` no lleva dentro nada que cumpla nada.
+fn a(o: Option<Nunca>) -> int { match o { Some(x) => x.n, None => 1 / 0 } }
+fn b(l: List<Nunca>) -> int { if l.is_empty() { l[0].n } else { 3 } }
+fn c(n: int) -> Hora { Hora { h: n % 24, m: 0 } }
+// Cabe en el texto, pero puede caer en mitad de una letra.
+fn d(k: Cursor) -> int { k.texto[..k.pos].len() }
+// Lo que promete también puede pararse al calcularlo.
+fn e(move l: List<int>) -> Raro { Raro { l } }
+fn f(l: [int], n: int) -> bool requires all i in 0..n { l[i] > 0 } { true }
+fn g(l: [int]) -> int { if f(l, 3) { 1 } else { 0 } }
+fn h(l: [int], i: int) -> int requires all x in l { x > 0 } { 10 / l[i] }
+fn i(l: [int]) -> int requires any x in l { x > 0 } { 10 / l[0] }
+fn j(mut h: Hora) { h.m += 1 }
+fn k(mut l: [int]) -> int requires all x in l { x > 0 } && l.len() > 1 { l[0] = 0; 10 / l[0] }
+fn l(n: u64) -> u64 { var m: u64 = 0; var i: u64 = 0; while i < n % 1000 / (m + 1) { i += 1; m += 5 }; n % 1000 / (m + 1) - i }
+fn main() { print(g([1, 2, 3])) }

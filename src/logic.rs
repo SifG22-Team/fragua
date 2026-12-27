@@ -3,6 +3,7 @@
 //! Para demostrar algo se supone lo contrario y se busca un absurdo. `refute` solo dice
 //! «sí» cuando lo ha encontrado; ante la duda (o si un número se hace enorme) dice «no».
 //! Todos los átomos son números enteros sin límite de tamaño.
+mod cases;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -314,15 +315,6 @@ impl F {
             F::Or(v) => F::all(v.iter().map(F::not)),
         }
     }
-    pub fn subst(&self, f: &dyn Fn(u32) -> Option<Poly>) -> F {
-        match self {
-            F::Ge(p) => F::ge0(&p.subst(f)),
-            F::Eq(p) => F::eq0(&p.subst(f)),
-            F::And(v) => F::all(v.iter().map(|x| x.subst(f))),
-            F::Or(v) => F::any(v.iter().map(|x| x.subst(f))),
-            f => f.clone(),
-        }
-    }
     /// Cambia los nombres de las letras sin cambiar su orden.
     pub fn rename(&self, to: &std::collections::HashMap<u32, u32>) -> F {
         let poly = |p: &Poly| Poly(p.0.iter().map(|(m, c)| (m.iter().map(|a| to[a]).collect(), *c)).collect());
@@ -454,6 +446,17 @@ impl Node {
             }
         }
     }
+    /// Aquí cabe todo: el último punto, con las letras que se fueron quitando.
+    fn example(&self, point: &BTreeMap<Mono, Q>) {
+        if !point.is_empty() {
+            keep_point(point);
+        }
+        let mut m: Model = POINT.with_borrow(|p| p.iter().copied().collect());
+        for (a, p) in self.gone.iter().rev() {
+            m.insert(*a, p.at(&m).map_or(0, |v| v.n.div_euclid(v.d)));
+        }
+        POINT.set(m.into_iter().collect());
+    }
     /// Después de `reduce`: ¿son incompatibles las desigualdades?
     fn closed(&self) -> bool {
         let mut rows = self.ges.clone();
@@ -463,7 +466,7 @@ impl Node {
         }
         // Los límites de los tipos (2^63) rara vez hacen falta y dan números enormes.
         let small: Vec<Poly> = rows.iter().filter(|p| p.0.get(&vec![]).is_none_or(|c| c.n.abs() < 1 << 40)).cloned().collect();
-        let try_ = |r: &[Poly]| exact(|| simplex(r)).unwrap_or(false);
+        let try_ = |r: &[Poly]| none(r);
         if try_(&small) || small.len() < rows.len() && try_(&rows) {
             return true;
         }
@@ -473,9 +476,9 @@ impl Node {
         r
     }
     fn closed_by_products(&self, rows: &[Poly], small: &[Poly]) -> bool {
-        let try_ = |r: &[Poly]| exact(|| simplex(r)).unwrap_or(false);
+        let try_ = |r: &[Poly]| none(r);
         let mixed = |r: &[Poly]| {
-            let more = products(r);
+            let more: Vec<Poly> = products(r).into_iter().map(|p| p.1).collect();
             !more.is_empty() && try_(&[r, &more].concat())
         };
         if mixed(small) || mixed(rows) {
@@ -488,8 +491,8 @@ impl Node {
 }
 
 /// Consecuencias que mezclan productos: si a >= 0 y b >= 0, entonces a·b >= 0; y todo
-/// cuadrado es >= 0. Solo las que hablan de productos que ya aparecen.
-fn products(rows: &[Poly]) -> Vec<Poly> {
+/// cuadrado es >= 0. Solo las que hablan de productos que ya aparecen, y con las filas de que salen.
+fn products(rows: &[Poly]) -> Vec<(Vec<usize>, Poly)> {
     let there: BTreeSet<&Mono> = rows.iter().flat_map(|p| p.0.keys()).filter(|m| m.len() > 1).collect();
     let Some(top) = there.iter().map(|m| m.len()).max() else {
         return vec![];
@@ -500,16 +503,16 @@ fn products(rows: &[Poly]) -> Vec<Poly> {
         if square(m) {
             let half = Poly::term(m.iter().step_by(2).copied().collect(), Q::ONE);
             let whole = Poly::term((*m).clone(), Q::ONE);
-            r.extend([whole.sub(&half), whole.add(&half)]);
+            r.extend([whole.sub(&half), whole.add(&half)].map(|p| (vec![], p)));
         } else if m.len() == 2 {
             let (a, b) = (Poly::atom(m[0]), Poly::atom(m[1]));
             if there.contains(&vec![m[0], m[0]]) && there.contains(&vec![m[1], m[1]]) {
-                r.extend([a.add(&b), a.sub(&b)].map(|s| s.mul(&s)));
+                r.extend([a.add(&b), a.sub(&b)].map(|s| (vec![], s.mul(&s))));
             }
         }
     }
     for (i, a) in rows.iter().enumerate() {
-        for b in &rows[i..] {
+        for (j, b) in rows.iter().enumerate().skip(i) {
             if r.len() > 90 {
                 return r;
             }
@@ -518,7 +521,7 @@ fn products(rows: &[Poly]) -> Vec<Poly> {
             }
             if let Some(p) = exact(|| a.mul(b)) {
                 if p.0.keys().all(|m| m.len() < 2 || there.contains(m)) {
-                    r.push(p);
+                    r.push((vec![i, j], p));
                 }
             }
         }
@@ -526,9 +529,31 @@ fn products(rows: &[Poly]) -> Vec<Poly> {
     r
 }
 
-/// ¿Es imposible que todas las filas sean >= 0 a la vez? Símplex con fracciones exactas y
-/// la regla de Bland, que siempre termina.
-fn simplex(rows: &[Poly]) -> bool {
+/// ¿Pueden ser todas las filas >= 0 a la vez?
+enum Fit {
+    /// Sí: con estos valores.
+    Yes(BTreeMap<Mono, Q>),
+    /// No: estas ya chocan entre sí.
+    No(Vec<usize>),
+    /// Demasiado trabajo.
+    Tired,
+}
+/// Es imposible que todas lo sean. Si no, deja un ejemplo en `POINT`.
+fn none(rows: &[Poly]) -> bool {
+    match exact(|| simplex(&rows.iter().collect::<Vec<_>>())) {
+        Some(Fit::No(_)) => true,
+        Some(Fit::Yes(p)) => {
+            keep_point(&p);
+            false
+        }
+        _ => false,
+    }
+}
+fn keep_point(p: &BTreeMap<Mono, Q>) {
+    POINT.set(p.iter().filter(|(m, _)| m.len() == 1).map(|(m, v)| (m[0], v.n.div_euclid(v.d))).collect());
+}
+/// Símplex con fracciones exactas y la regla de Bland, que siempre termina.
+fn simplex(rows: &[&Poly]) -> Fit {
     let monos: Vec<&Mono> = rows.iter().flat_map(|p| p.0.keys()).filter(|m| !m.is_empty()).collect::<BTreeSet<_>>().into_iter().collect();
     let (m, n) = (rows.len(), monos.len());
     let col: BTreeMap<&Mono, usize> = monos.iter().enumerate().map(|(i, m)| (*m, i)).collect();
@@ -546,21 +571,18 @@ fn simplex(rows: &[Poly]) -> bool {
     let below = |v: usize, val: &[Q]| v >= n && val[v].add(low[v - n].neg()).n < 0;
     for _ in 0..400 {
         if LOST.get() {
-            return false;
+            return Fit::Tired;
         }
         let Some(i) = (0..m).filter(|i| below(basic[*i], &val)).min_by_key(|i| basic[*i]) else {
-            POINT.with_borrow_mut(|p| {
-                p.clear();
-                p.extend(monos.iter().enumerate().filter(|(_, m)| m.len() == 1).map(|(i, m)| (m[0], val[i].n.div_euclid(val[i].d))));
-            });
-            return false;
+            return Fit::Yes(monos.iter().enumerate().map(|(i, m)| ((*m).clone(), val[i])).collect());
         };
         let can = |j: usize| {
             let c = t[i][j].n;
             c > 0 || c < 0 && (other[j] < n || val[other[j]].add(low[other[j] - n].neg()).n > 0)
         };
         let Some(j) = (0..n).filter(|j| can(*j)).min_by_key(|j| other[*j]) else {
-            return true;
+            let with = (0..n).filter(|j| t[i][*j].n != 0).map(|j| other[j] - n);
+            return Fit::No(with.chain([basic[i] - n]).collect());
         };
         let (b, o) = (basic[i], other[j]);
         let inv = t[i][j].inv();
@@ -588,7 +610,7 @@ fn simplex(rows: &[Poly]) -> bool {
             }
         }
     }
-    false
+    Fit::Tired
 }
 
 pub type Model = BTreeMap<u32, i128>;
@@ -625,72 +647,23 @@ pub fn refute(facts: Vec<F>, fuel: &mut usize) -> bool {
     if facts.into_iter().any(|f| n.know(f)) {
         return true;
     }
-    search(n, fuel)
-}
-fn search(mut n: Node, fuel: &mut usize) -> bool {
-    loop {
-        match exact(|| n.reduce()) {
-            Some(true) => return true,
-            None => return false,
-            _ => {}
-        }
-        if *fuel == 0 {
-            return false;
-        }
-        *fuel -= 1;
-        if n.closed() {
-            return true;
-        }
-        // Descarta las ramas imposibles; si de alguna disyunción queda una sola, ya se sabe.
-        let mut sure = vec![];
-        let mut ors = std::mem::take(&mut n.ors);
-        for or in &mut ors {
-            or.retain(|f| {
-                if *fuel == 0 {
-                    return true;
-                }
-                *fuel -= 1;
-                let mut t = Node { ges: n.ges.clone(), eqs: n.eqs.clone(), ..Node::default() };
-                if t.know(f.clone()) {
-                    return false;
-                }
-                t.ors.clear();
-                match exact(|| t.reduce()) {
-                    Some(true) => false,
-                    None => true,
-                    _ => !t.closed(),
-                }
-            });
-            if or.is_empty() {
-                return true;
-            }
-            if or.len() == 1 {
-                sure.push(or.pop().unwrap());
-            }
-        }
-        ors.retain(|o| !o.is_empty());
-        n.ors = ors;
-        if sure.is_empty() {
-            break;
-        }
-        if sure.into_iter().any(|f| n.know(f)) {
-            return true;
-        }
+    match exact(|| n.reduce()) {
+        Some(true) => return true,
+        None => return false,
+        _ => {}
     }
-    let Some(i) = (0..n.ors.len()).min_by_key(|i| n.ors[*i].len()) else {
-        // Aquí cabe todo: el último punto, con las letras que se fueron quitando.
-        let mut m: Model = POINT.with_borrow(|p| p.iter().copied().collect());
-        for (a, p) in n.gone.iter().rev() {
-            m.insert(*a, p.at(&m).map_or(0, |v| v.n.div_euclid(v.d)));
-        }
-        POINT.set(m.into_iter().collect());
+    if *fuel == 0 {
         return false;
-    };
-    let or = n.ors.swap_remove(i);
-    or.into_iter().all(|f| {
-        let mut m = n.clone();
-        *fuel > 0 && (m.know(f) || search(m, fuel))
-    })
+    }
+    *fuel -= 1;
+    if n.closed() {
+        return true;
+    }
+    if n.ors.is_empty() {
+        n.example(&BTreeMap::new());
+        return false;
+    }
+    cases::split(&n, fuel)
 }
 
 #[cfg(test)]

@@ -1,0 +1,4 @@
+// error: 
+struct P { a: int }
+    requires a > 0
+fn main() { print(P.requires(3)) }

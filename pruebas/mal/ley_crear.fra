@@ -1,0 +1,4 @@
+// falla: P deja de cumplir lo que promete
+struct P { a: int, b: int }
+    requires a < b
+fn main() { let p = P { a: 2, b: 2 }; print(p.a) }

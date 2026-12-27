@@ -318,6 +318,11 @@ impl<T> [T] {
         if lo < self.len() && self[lo] == v { Ok(lo) } else { Err(lo) }
     }
     fn sort(mut self) { __sort_plain(__ptr(self), self.len()) }
+    // ¿Va de menor a mayor?
+    fn is_sorted(self) -> bool {
+        for i in 1..self.len() { if self[i] < self[i - 1] { return false } }
+        true
+    }
     // `less(a, b)` dice si `a` va antes que `b`.
     fn sort_by(mut self, less: fn(T, T) -> bool) { __sort(__ptr(self), self.len(), less) }
     // Ordena según lo que devuelva `key`, que se calcula una vez por elemento. Los que
@@ -381,6 +386,22 @@ impl<T> [T] {
         }
         out.push_str("]")
     }
+}
+
+// Los mismos elementos en cualquier orden: lo que promete quien ordena o mezcla.
+fn same_items<T>(a: [T], b: [T]) -> bool {
+    if a.len() != b.len() { return false }
+    var x = a.to_list()
+    var y = b.to_list()
+    x.sort()
+    y.sort()
+    if x == y { return true }
+    // Con un orden propio puede haber distintos que empatan: se emparejan uno a uno.
+    for v in a {
+        let Some(i) = y.index_of(v) else { return false }
+        y.swap_remove(i)
+    }
+    true
 }
 
 fn __swap<T>(p: ptr<T>, i: int, j: int) {

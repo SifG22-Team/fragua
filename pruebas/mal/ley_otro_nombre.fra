@@ -1,0 +1,4 @@
+// error: no existe «c»
+struct P { a: int, b: int }
+    requires a < c
+fn main() { print(P { a: 1, b: 2 }.a) }

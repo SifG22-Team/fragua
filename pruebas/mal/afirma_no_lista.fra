@@ -1,0 +1,2 @@
+// error: van con un rango (0..n) o con una lista
+fn main() { let t = "hola"; assert(all c in t.chars() { c != 'x' }) }

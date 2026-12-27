@@ -21,7 +21,9 @@ fn eval(e: Expr) -> Result<f64, String> {
         }
     })
 }
+// `pos` nunca cae fuera del texto ni en mitad de una letra.
 struct Parser { text: str, pos: int }
+    requires text.is_boundary(pos)
 impl Parser {
     fn peek(mut self) -> Option<byte> {
         while self.pos < self.text.len() && self.text[self.pos] == ' ' { self.pos += 1 }

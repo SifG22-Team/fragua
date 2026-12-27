@@ -1,0 +1,4 @@
+// falla: P deja de cumplir lo que promete
+struct P { a: int, b: int }
+    requires a <= b
+fn main() { var p = P { a: 1, b: 9 }; swap(mut p.a, mut p.b); print(p.a) }

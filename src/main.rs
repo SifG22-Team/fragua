@@ -287,6 +287,8 @@ struct Opts {
     stdin: bool,
     /// `prove`: mira todas las funciones, prometan algo o no.
     all: bool,
+    /// Lo demostrado no se comprueba al ejecutar.
+    lean: bool,
 }
 
 enum What {
@@ -356,7 +358,7 @@ fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Na
         entries.push(e);
         // Lo demostrado no se vuelve a comprobar al ejecutar.
         let mut known = prove::Known::default();
-        for fid in prove::promises(&f.prog, f.first_user_fn) {
+        for fid in prove::promises(&mut f.prog, f.first_user_fn) {
             let id = f.prog.cx.inst(fid, vec![]);
             if prove::verify(&mut f.prog, &mut known, id).keeps() {
                 proved.insert(id);
@@ -367,6 +369,7 @@ fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Na
     let src = f.src;
     let mut cg = cg::Cg::new(f.prog, src.names.clone());
     cg.proved = proved;
+    cg.lean = o.lean;
     let ir = cg.program(&entries, main_result).unwrap_or_else(|e| {
         report(&src, &e);
         exit(1)
@@ -440,7 +443,8 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
         let id = f.prog.cx.inst(fid, vec![]);
         let v = prove::verify(&mut f.prog, &mut known, id);
         let mut slot = None;
-        if v.keeps() {
+        // Al buscar mentiras, lo prometido se comprueba aunque esté demostrado.
+        if v.keeps() && doubt.is_none() {
             kept.insert(id);
         }
         if !v.never_stops() || doubt.is_some() {
@@ -566,7 +570,7 @@ fn trusting(v: &prove::Verdict) -> String {
 fn prove_all(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
     use probe::Found::*;
     check_all(&mut f);
-    let fids = prove::subjects(&f.prog, f.first_user_fn);
+    let fids = prove::subjects(&mut f.prog, f.first_user_fn);
     if fids.is_empty() {
         fail(tr("no hay nada que demostrar: escribe «ensures» en una función o pon parámetros a un test", "nothing to prove: write `ensures` on a function or give parameters to a test").into());
     }
@@ -644,8 +648,9 @@ fn prove_all(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
             println!("                 {l}");
         }
         if let Some(Broken { values, why, at, .. }) = f {
-            let k = if false_ { tr("falla con", "fails with") } else { tr("se para con", "stops with") };
-            println!("                 {k} {values}: {why}");
+            let k = if false_ { tr("falla", "fails") } else { tr("se para", "stops") };
+            let with = if values.is_empty() { String::new() } else { format!(" {} {values}", tr("con", "with")) };
+            println!("                 {k}{with}: {why}");
             if !at.is_empty() {
                 println!("                 {} {at}", tr("en", "at"));
             }
@@ -675,7 +680,7 @@ fn main() {
 fn real_main() {
     let t0 = Instant::now();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut o = Opts { app: false, fast: false, time: false, ir: false, native: false, debug: false, json: false, stdin: false, all: false };
+    let mut o = Opts { app: false, fast: false, time: false, ir: false, native: false, debug: false, json: false, stdin: false, all: false, lean: false };
     let help = || println!("{}", tr(HELP_ES, HELP_EN));
     if args.is_empty() {
         return help();
@@ -697,6 +702,7 @@ fn real_main() {
             "--json" => o.json = true,
             "--stdin" => o.stdin = true,
             "--all" => o.all = true,
+            "--prove" => o.lean = true,
             "-o" => out = it.next().map(PathBuf::from),
             _ => file = Some(PathBuf::from(a)),
         }

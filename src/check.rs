@@ -61,6 +61,8 @@ pub enum XK {
     Loop(BX),
     ForRange { var: u32, lo: BX, hi: BX, incl: bool, body: BX },
     ForEach { seq: u32, init: BX, elem: u32, body: BX },
+    /// `all` o, con `true`, `any`. Dentro va el bucle que lo calcula (ver `quant`).
+    Quant(bool, Rc<X>),
     Let(u32, BX),
     Assign(BX, BX),
     OpAssign(&'static str, BX, BX),
@@ -136,6 +138,8 @@ pub struct Body {
     pub requires: Vec<X>,
     pub ensures: Vec<X>,
     pub result: Option<u32>,
+    /// Lo que valía algo al entrar: cada `old(…)` de lo prometido, como un `let`.
+    pub olds: Vec<X>,
     pub closures: Vec<ClosureBody>,
     vars: Vec<Var>,
 }
@@ -192,6 +196,8 @@ struct Ck<'a> {
     nums: Vec<(Pos, i128, Ty)>,
     at: Option<Pos>,
     targs: Vec<Ty>,
+    /// Dentro de un `ensures`: los `old(…)` encontrados.
+    olds: Option<Vec<X>>,
 }
 enum Seen {
     Local(u32),
@@ -206,7 +212,7 @@ pub fn check_inst(cx: &mut Cx, id: usize) -> R<Body> {
     let mut c = Ck {
         cx, env, is_std: d.is_std, locals: vec![], scopes: vec![vec![]], vars: vec![], ret: UNIT, loops: vec![],
         ord: 0, uses: vec![], closures: vec![], open: vec![], fnsigs: HashMap::new(), const_depth: 0,
-        seen: vec![], nums: vec![], at: None, targs,
+        seen: vec![], nums: vec![], at: None, targs, olds: None,
     };
     let r = check_body(&mut c, &d);
     if r.is_err() {
@@ -253,11 +259,13 @@ fn check_body(c: &mut Ck, d: &FnDecl) -> R<Body> {
     if !d.ensures.is_empty() {
         let rt = if c.cx.is_copy(ret) { ret } else { c.cx.mk(K::Ref(ret)) };
         result = Some(c.local_new("result", rt, false, d.pos));
+        c.olds = Some(vec![]);
         for e in &d.ensures {
             let x = c.expr(e, Some(BOOL))?;
             ensures.push(c.coerce(x, BOOL, true)?);
         }
     }
+    let olds = c.olds.take().unwrap_or_default();
     for i in 0..c.vars.len() {
         if c.vars[i].to.is_none() {
             c.vars[i].to = Some(match c.vars[i].k {
@@ -271,7 +279,7 @@ fn check_body(c: &mut Ck, d: &FnDecl) -> R<Body> {
     }
     // Cada número tiene que caber en su tipo, que hasta aquí no se sabía.
     let mut nums = std::mem::take(&mut c.nums);
-    let mut left: Vec<&X> = requires.iter().chain(&ensures).chain([&root]).chain(c.closures.iter().map(|c| &c.body)).collect();
+    let mut left: Vec<&X> = requires.iter().chain(&ensures).chain(&olds).chain([&root]).chain(c.closures.iter().map(|c| &c.body)).collect();
     while let Some(x) = left.pop() {
         if let XK::Int(v) = x.k {
             nums.push((x.pos, v, x.ty));
@@ -297,7 +305,7 @@ fn check_body(c: &mut Ck, d: &FnDecl) -> R<Body> {
     for cl in &mut closures {
         cl.ret = full(c.cx, &vars, cl.ret);
     }
-    Ok(Body { locals: std::mem::take(&mut c.locals), params, ret, root, requires, ensures, result, closures, vars })
+    Ok(Body { locals: std::mem::take(&mut c.locals), params, ret, root, requires, ensures, result, olds, closures, vars })
 }
 
 /// Cómo se llama aquí lo que en otros lenguajes tiene otro nombre: gana el primero que haya.
@@ -614,6 +622,145 @@ impl<'a> Ck<'a> {
     }
     fn local(&mut self, l: u32, pos: Pos) -> X {
         self.see(pos, Seen::Local(l));
+        let x = self.raw(l, pos);
+        self.auto(x)
+    }
+    // ---- lo que un struct cumple siempre ----
+    /// Si un struct lleva `requires`: la función que lo calcula, sus tipos y los campos que mira.
+    fn law(&mut self, t: Ty) -> Option<(usize, Vec<Ty>, Vec<u32>)> {
+        let K::Adt(d, targs) = self.k(t) else { return None };
+        let d = &self.cx.adts[d as usize];
+        let fields = d.law.clone()?;
+        Some((self.cx.methods[&(d.name, LAW)], targs, fields))
+    }
+    /// Los struct con `requires` que cambian al cambiar `x` por dentro, de dentro afuera y cada uno
+    /// listo para volver a mirarlo. Los índices del camino se guardan antes, en `first`.
+    fn held(&mut self, x: &mut X, first: &mut Vec<X>) -> R<Vec<X>> {
+        Ok(match &mut x.k {
+            XK::Field(b, i) => {
+                let mut v = vec![];
+                if self.law(b.ty).is_some_and(|l| l.2.contains(i)) {
+                    self.settle(b, first);
+                    v.push(self.again(b));
+                }
+                v.extend(self.held(b, first)?);
+                v
+            }
+            XK::Index(b, _) | XK::Deref(b) | XK::SliceRange(b, ..) | XK::ToView(b) | XK::AddrOf(b) => self.held(b, first)?,
+            // Un hueco prestado, como el de `m.entry(k, v)`.
+            XK::Call { args, .. } => {
+                for (m, a) in args {
+                    if *m == Mode::Mut {
+                        self.lent(a)?;
+                    }
+                }
+                vec![]
+            }
+            _ => vec![],
+        })
+    }
+    /// Lo que se presta para cambiarlo después no puede ser parte de lo que un struct cumple siempre.
+    fn lent(&mut self, x: &mut X) -> R<()> {
+        let pos = x.pos;
+        if let Some(s) = self.held(x, &mut vec![])?.first() {
+            let s = self.show(s.ty);
+            bail!(pos, "esto entra en lo que {s} cumple siempre (su requires): no se puede prestar con mut. Cámbialo en su sitio, por ejemplo recorriéndolo por posiciones",
+                "this is part of what {s} always satisfies (its `requires`): it cannot be lent with `mut`. Change it in place, for example by going through its positions");
+        }
+        Ok(())
+    }
+    /// Deja en variables los índices del camino, para que volver a pasar por él dé en el mismo sitio.
+    fn settle(&mut self, x: &mut X, first: &mut Vec<X>) {
+        match &mut x.k {
+            XK::Index(b, i) => {
+                self.settle(b, first);
+                if !matches!(i.k, XK::Int(_)) && !matches!(i.k, XK::Local(l) if self.locals[l as usize].name == "$i") {
+                    let (t, pos) = (i.ty, i.pos);
+                    let l = self.local_new("$i", t, false, pos);
+                    let again = self.raw(l, pos);
+                    let i = std::mem::replace(i, Box::new(again));
+                    let set = self.x(XK::Let(l, i), UNIT, pos);
+                    first.push(set);
+                }
+            }
+            XK::Field(b, _) | XK::Deref(b) | XK::ToView(b) | XK::AddrOf(b) => self.settle(b, first),
+            _ => {}
+        }
+    }
+    /// Otra vez el mismo sitio.
+    fn again(&mut self, x: &X) -> X {
+        let k = match &x.k {
+            XK::Local(l) => return self.raw(*l, x.pos),
+            XK::Int(v) => XK::Int(*v),
+            XK::Field(b, i) => XK::Field(Box::new(self.again(b)), *i),
+            XK::Deref(b) => XK::Deref(Box::new(self.again(b))),
+            XK::Index(b, i) => XK::Index(Box::new(self.again(b)), Box::new(self.again(i))),
+            XK::ToView(b) => XK::ToView(Box::new(self.again(b))),
+            XK::AddrOf(b) => XK::AddrOf(Box::new(self.again(b))),
+            _ => unreachable!("un camino solo tiene campos e índices"),
+        };
+        self.x(k, x.ty, x.pos)
+    }
+    /// Comprueba que ese struct sigue cumpliendo lo suyo.
+    fn lawful(&mut self, s: &X, pos: Pos) -> R<X> {
+        let (fid, targs, law) = self.law(s.ty).unwrap();
+        let K::Adt(d, _) = self.k(s.ty) else { unreachable!() };
+        let d = self.cx.adts[d as usize].clone();
+        let env: Vec<_> = d.generics.iter().copied().zip(targs.iter().copied()).collect();
+        let mut args = vec![];
+        for i in law {
+            let t = self.cx.lower(&d.variants[0].1[i as usize].1, &env, true)?;
+            let b = self.again(s);
+            let x = self.x(XK::Field(Box::new(b), i), t, pos);
+            let x = self.auto(x);
+            args.push((Mode::Read, self.coerce(x, t, false)?));
+        }
+        let ok = self.x(XK::Call { fid, targs, args }, BOOL, pos);
+        Ok(self.x(XK::Intrin("__law", s.ty, vec![ok]), UNIT, pos))
+    }
+    /// `x`, que cambia algo por dentro, y detrás las comprobaciones de los struct afectados.
+    fn upheld(&mut self, x: X, mut first: Vec<X>, held: Vec<X>) -> R<X> {
+        if held.is_empty() || x.ty == NEVER {
+            return Ok(x);
+        }
+        let (pos, ty) = (x.pos, x.ty);
+        self.scopes.push(vec![]);
+        let last = if self.r(ty) == UNIT {
+            first.push(x);
+            None
+        } else {
+            let l = self.local_new("$r", ty, false, pos);
+            first.push(self.x(XK::Let(l, Box::new(x)), UNIT, pos));
+            Some(l)
+        };
+        for s in &held {
+            let c = self.lawful(s, pos)?;
+            first.push(c);
+        }
+        let last = last.map(|l| Box::new(self.raw(l, pos)));
+        self.scopes.pop();
+        Ok(self.x(XK::Block(first, last), ty, pos))
+    }
+    /// Una llamada, con lo que haya que comprobar después si cambia algo con `mut`.
+    fn called(&mut self, mut x: X) -> R<X> {
+        let ret = x.ty;
+        let (XK::Call { args, .. } | XK::CallLocal(_, args)) = &mut x.k else { return Ok(x) };
+        let mut args = std::mem::take(args);
+        let (mut first, mut held) = (vec![], vec![]);
+        for (m, a) in &mut args {
+            if *m == Mode::Mut {
+                if matches!(self.k(ret), K::RefMut(_)) {
+                    self.lent(a)?;
+                }
+                held.extend(self.held(a, &mut first)?);
+            }
+        }
+        if let XK::Call { args: a, .. } | XK::CallLocal(_, a) = &mut x.k {
+            *a = args;
+        }
+        self.upheld(x, first, held)
+    }
+    fn raw(&mut self, l: u32, pos: Pos) -> X {
         for (first, caps) in &mut self.open {
             if l < *first && !caps.contains(&l) {
                 caps.push(l);
@@ -623,7 +770,7 @@ impl<'a> Ck<'a> {
         let x = self.x(XK::Local(l), ty, pos);
         self.uses.push((l, x.ord));
         self.locals[l as usize].last_use = x.ord;
-        self.auto(x)
+        x
     }
     /// El valor de verdad, por muchas referencias que haya delante.
     fn auto(&mut self, mut x: X) -> X {
@@ -1150,6 +1297,7 @@ impl<'a> Ck<'a> {
                 Ok(self.x(XK::Loop(b), if brk { UNIT } else { NEVER }, pos))
             }
             E::For(m, p, s, b) => self.for_loop(*m, p, s, b, pos),
+            E::Quant(any, p, s, b) => self.quant(*any, p, s, b, pos),
             E::Closure(..) => bail!(pos, "una función anónima solo se puede pasar directamente como argumento", "a closure can only be passed directly as an argument"),
             E::Return(v) => {
                 let ret = self.ret;
@@ -1186,7 +1334,7 @@ impl<'a> Ck<'a> {
                         }
                     }
                 }
-                let l = self.expr(l, None)?;
+                let mut l = self.expr(l, None)?;
                 if let XK::Deref(i) = &l.k {
                     // `var` que mira algo, o un hueco de una lista de referencias: pasa a mirar otra cosa.
                     let slot = match (&i.k, self.k(i.ty)) {
@@ -1198,27 +1346,36 @@ impl<'a> Ck<'a> {
                         _ => false,
                     };
                     if slot {
-                        let XK::Deref(i) = l.k else { unreachable!() };
+                        let XK::Deref(mut i) = l.k else { unreachable!() };
+                        let mut first = vec![];
+                        let held = self.held(&mut i, &mut first)?;
                         let r = self.bx(r, i.ty)?;
-                        return Ok(self.x(XK::Assign(i, r), UNIT, pos));
+                        let x = self.x(XK::Assign(i, r), UNIT, pos);
+                        return self.upheld(x, first, held);
                     }
                 }
                 if !Self::is_place(&l) {
                     bail!(pos, "a la izquierda de «=» va una variable, un campo o un elemento", "the left side of `=` must be a variable, field or element");
                 }
                 self.check_mut(&l)?;
+                let mut first = vec![];
+                let held = self.held(&mut l, &mut first)?;
                 let r = self.bx(r, l.ty)?;
-                Ok(self.x(XK::Assign(Box::new(l), r), UNIT, pos))
+                let x = self.x(XK::Assign(Box::new(l), r), UNIT, pos);
+                self.upheld(x, first, held)
             }
             E::OpAssign(op, l, r) => {
-                let l = self.expr(l, None)?;
+                let mut l = self.expr(l, None)?;
                 if !Self::is_place(&l) {
                     bail!(pos, "a la izquierda va una variable, un campo o un elemento", "the left side must be a variable, field or element");
                 }
                 self.check_mut(&l)?;
                 self.numeric(op, l.ty, pos)?;
+                let mut first = vec![];
+                let held = self.held(&mut l, &mut first)?;
                 let r = self.bx(r, l.ty)?;
-                Ok(self.x(XK::OpAssign(op, Box::new(l), r), UNIT, pos))
+                let x = self.x(XK::OpAssign(op, Box::new(l), r), UNIT, pos);
+                self.upheld(x, first, held)
             }
             E::Let { pat, mutable, ty, init, els } => {
                 let want = ty.as_ref().map(|t| self.lower(t, pos)).transpose()?;
@@ -1589,7 +1746,19 @@ impl<'a> Ck<'a> {
             let m = miss.join(", ");
             bail!(pos, "a {n} le faltan campos: {m}", "{n} is missing fields: {m}");
         }
-        Ok(self.x(XK::Make(0, xs), t, pos))
+        let x = self.x(XK::Make(0, xs), t, pos);
+        // Los valores inventados se filtran aparte.
+        if self.law(t).is_none() || self.is_std {
+            return Ok(x);
+        }
+        self.scopes.push(vec![]);
+        let l = self.local_new("$s", t, false, pos);
+        let set = self.x(XK::Let(l, Box::new(x)), UNIT, pos);
+        let s = self.raw(l, pos);
+        let ok = self.lawful(&s, pos)?;
+        let s = self.raw(l, pos);
+        self.scopes.pop();
+        Ok(self.x(XK::Block(vec![set, ok], Some(Box::new(s))), t, pos))
     }
 
     fn variant(&mut self, en: Option<Name>, n: Name, exp: Option<Ty>, pos: Pos) -> R<Option<(u32, u32)>> {
@@ -1812,11 +1981,12 @@ impl<'a> Ck<'a> {
     }
 
     fn match_expr(&mut self, mode: Mode, s: &Expr, arms: &[Arm], exp: Option<Ty>, pos: Pos) -> R<X> {
-        let x = self.expr(s, None)?;
+        let mut x = self.expr(s, None)?;
         let mode = match mode {
             Mode::Read if !Self::is_place(&x) => Mode::Move,
             Mode::Mut => {
                 self.check_mut(&x)?;
+                self.lent(&mut x)?;
                 Mode::Mut
             }
             m => m,
@@ -1880,6 +2050,7 @@ impl<'a> Ck<'a> {
         let mut x = self.expr(s, None)?;
         if m {
             self.check_mut(&x)?;
+            self.lent(&mut x)?;
         }
         while matches!(self.k(x.ty), K::Adt(d, _) if d == self.cx.boxed) {
             x = self.unbox(x).unwrap();
@@ -1953,6 +2124,65 @@ impl<'a> Ck<'a> {
         Ok(self.x(XK::Block(vec![let_, lp], None), UNIT, pos))
     }
 
+    /// Se calcula con un bucle que para en cuanto lo sabe:
+    /// { var $ok = true; for i in s { if !c { $ok = false; break } }; $ok }
+    fn quant(&mut self, any: bool, p: &Pat, s: &Expr, b: &Expr, pos: Pos) -> R<X> {
+        let mk = |k| Expr { pos, k };
+        let ok = || mk(E::Name("$ok", vec![]));
+        // `all (a, b) in l { … }`: el patrón, en un `match` sobre cada elemento.
+        let (p, b) = match p.k {
+            P::Bind(_) | P::Wild => (p.clone(), b.clone()),
+            _ => {
+                let arm = Arm { pat: p.clone(), guard: None, body: b.clone() };
+                (Pat { pos: p.pos, k: P::Bind("$e") }, Expr { pos: b.pos, k: E::Match(Mode::Read, Box::new(Expr { pos: p.pos, k: E::Name("$e", vec![]) }), vec![arm]) })
+            }
+        };
+        let c = if any { b.clone() } else { Expr { pos: b.pos, k: E::Not(Box::new(b.clone())) } };
+        let stop = mk(E::Block(vec![mk(E::Assign(Box::new(ok()), Box::new(mk(E::Bool(any))))), mk(E::Break)]));
+        let test = mk(E::Block(vec![mk(E::If(Box::new(c), Box::new(stop), None))]));
+        let first = mk(E::Let { pat: Pat { pos, k: P::Bind("$ok") }, mutable: true, ty: None, init: Box::new(mk(E::Bool(!any))), els: None });
+        let run = mk(E::Block(vec![first, mk(E::For(false, p, Box::new(s.clone()), Box::new(test))), ok()]));
+        let x = self.expr(&run, Some(BOOL))?;
+        if !matches!(&x.k, XK::Block(v, _) if matches!(v[1].k, XK::ForRange { .. } | XK::ForEach { .. })) {
+            bail!(s.pos, "«all» y «any» van con un rango (0..n) o con una lista", "`all` and `any` take a range (0..n) or a list");
+        }
+        Ok(self.x(XK::Quant(any, Rc::new(x)), BOOL, pos))
+    }
+    /// `old(e)`: lo que valía `e` al entrar en la función. Se copia entonces.
+    fn old(&mut self, e: &Expr, pos: Pos) -> R<X> {
+        let Some(olds) = self.olds.take() else {
+            bail!(pos, "«old» solo vale en un ensures: es lo que valía algo al entrar en la función", "`old` is only allowed in `ensures`: it is the value something had when the function started");
+        };
+        // Al entrar solo existen los parámetros.
+        let mut params = self.scopes[0].clone();
+        params.retain(|(n, _)| *n != "result" && !n.starts_with('$'));
+        let was = std::mem::replace(&mut self.scopes, vec![params]);
+        let x = self.expr(e, None);
+        let x = x.and_then(|x| {
+            let (t, p) = (self.r(x.ty), x.pos);
+            Ok(match self.k(t) {
+                K::Slice(_) => self.method_x(x, "to_list", &[], vec![], None, p)?,
+                K::Str => self.method_x(x, "to_string", &[], vec![], None, p)?,
+                _ if self.is_copy(t) => x,
+                _ if Self::is_place(&x) => self.method_x(x, "clone", &[], vec![], None, p)?,
+                _ => x,
+            })
+        });
+        self.scopes = was;
+        self.olds = Some(olds);
+        let x = x?;
+        let t = self.r(x.ty);
+        if self.cx.has_view(t) {
+            bail!(pos, "«old» necesita una copia, y esto lleva dentro vistas de otros datos", "`old` needs a copy, and this holds views of other data");
+        }
+        let l = self.local_new("$old", t, false, pos);
+        // No tiene nombre: solo se llega a ella por este `old`.
+        self.scopes.last_mut().unwrap().pop();
+        let init = self.x(XK::Let(l, Box::new(x)), UNIT, pos);
+        self.olds.as_mut().unwrap().push(init);
+        Ok(self.local(l, pos))
+    }
+
     fn irrefutable(&mut self, p: &Pat, x: X, mode: Mode, b: &Expr) -> R<X> {
         self.scopes.push(vec![]);
         let t = x.ty;
@@ -1987,7 +2217,8 @@ impl<'a> Ck<'a> {
                     for ((m, t), a) in ps.into_iter().zip(args) {
                         xs.push((m, self.arg(m, a.mode, &a.e, t, n)?));
                     }
-                    return Ok(self.x(XK::CallLocal(l, xs), ret, pos));
+                    let x = self.x(XK::CallLocal(l, xs), ret, pos);
+                    return self.called(x);
                 }
                 match *n {
                     "print" | "eprint" | "write" | "panic" => {
@@ -2021,6 +2252,7 @@ impl<'a> Ck<'a> {
                         let p = Box::new(self.x(XK::Panic(parts), NEVER, pos));
                         return Ok(self.x(XK::If(c, p, None), UNIT, pos));
                     }
+                    "old" if args.len() == 1 && self.cx.free_fn(n, self.is_std).is_none() => return self.old(&args[0].e, pos),
                     _ => {}
                 }
                 if self.is_std && n.starts_with("__") && self.cx.free_fn(n, true).is_none() {
@@ -2229,7 +2461,8 @@ impl<'a> Ck<'a> {
             self.is_std = s;
             out.push((p.mode, self.arg(p.mode, mode, e, t?, n)?));
         }
-        Ok(self.x(XK::Call { fid, targs: full_targs, args: out }, ret, pos))
+        let x = self.x(XK::Call { fid, targs: full_targs, args: out }, ret, pos);
+        self.called(x)
     }
 
     fn closure_arg(&mut self, e: &Expr, ps: Vec<(Mode, Ty)>, ret: Ty) -> R<X> {

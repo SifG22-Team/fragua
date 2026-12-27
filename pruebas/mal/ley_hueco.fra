@@ -1,0 +1,4 @@
+// error: no se puede prestar con mut
+struct P { m: Map<str, int> }
+    requires m.len() < 2
+fn main() { var p = P { m: Map.new() }; p.m.entry("a", 0) += 1; p.m.entry("b", 0) += 1; print(p.m.len()) }

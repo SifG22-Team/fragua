@@ -1,0 +1,118 @@
+// `all`, `any`, `old`, y los struct que cumplen siempre algo, al ejecutarse.
+struct P { nombre: String, n: int }
+struct Hora { h: int, m: int }
+    requires h >= 0 && h < 24
+    requires m >= 0 && m < 60
+struct Anillo<T> { cosas: List<T>, cabeza: int }
+    requires cosas.len() > 0
+    requires cabeza >= 0 && cabeza < cosas.len()
+struct Caja { hora: Hora, otras: List<Hora>, veces: int }
+    requires hora.h != 13
+impl<T> Anillo<T> {
+    fn nuevo(move x: T) -> Anillo<T> { Anillo { cosas: [x], cabeza: 0 } }
+    fn mete(mut self, move x: T) -> int { self.cosas.push(x); self.cosas.len() }
+    fn gira(mut self) { self.cabeza = (self.cabeza + 1) % self.cosas.len() }
+    fn actual(self) -> &T { self.cosas[self.cabeza] }
+}
+fn cuenta(mut n: int, x: int) -> int { n += 1; x }
+fn sube(mut l: List<int>, i: int) requires i >= 0 && i < l.len() ensures l[i] == old(l[i]) + 1 && old(l.len()) == l.len() { l[i] += 1 }
+fn vacia(move l: List<String>) -> int ensures result == old(l.len()) && all s in old(l) { s.len() > 0 } { var n = 0; for _ in l { n += 1 }; n }
+fn pega(move a: String, b: str) -> String ensures result.len() == a.len() + b.len() { "{a}{b}" }
+fn pega_dentro(move a: String, b: str) -> String ensures result.starts_with(old(a)) { var r = a; r.push_str(b); r }
+fn renombra(mut p: P, n: str) ensures p.n == old(p).n + 1 && old(p.nombre) != "" { p.nombre = n.to_string(); p.n += 1 }
+test "todos y alguno" {
+    let l = [3, 1, 2]
+    let nada: List<int> = []
+    assert(all x in l { x > 0 })
+    assert(!(all x in l { x > 1 }))
+    assert(any x in l { x == 2 })
+    assert(!any x in l { x == 9 })
+    assert(all x in nada { x > 100 })
+    assert(!any x in nada { x == x })
+    assert(all i in 0..l.len() { l[i] <= 3 })
+    assert(all i in 0..=2 { l[i] != 7 })
+    assert(all i in 0..2 { any j in 0..3 { l[j] == i + 1 } })
+    let ps = [P { nombre: "a", n: 1 }, P { nombre: "b", n: 2 }]
+    assert(any p in ps { p.nombre == "b" && p.n == 2 })
+    let pares = [(1, 'x'), (2, 'y')]
+    assert(any (n, c) in pares { n == 2 && c == 'y' })
+}
+test "se para en cuanto lo sabe" {
+    var n = 0
+    assert(any x in [1, 2, 3, 4] { cuenta(mut n, x) == 2 })
+    assert(n == 2)
+    n = 0
+    assert(!(all x in [1, 2, 3, 4] { cuenta(mut n, x) < 3 }))
+    assert(n == 3)
+}
+test "siguen siendo nombres" {
+    let all = 3
+    let any = [1, 2]
+    let old = 4
+    assert(all + any.len() + old == 9)
+    assert(any.all(|x| x > 0) && any.any(|x| x == 2))
+}
+test "lo que valía al entrar" {
+    var l = [1, 2, 3]
+    sube(mut l, 1)
+    assert(l == [1, 3, 3])
+    assert(vacia(["a", "b"]) == 2)
+    assert(pega("ab", "c") == "abc")
+    assert(pega_dentro("ab", "c") == "abc")
+    var p = P { nombre: "uno", n: 1 }
+    renombra(mut p, "dos")
+    assert(p.nombre == "dos" && p.n == 2)
+}
+test "ordenada y mismos elementos" {
+    assert([1, 2, 2, 5].is_sorted())
+    assert(![2, 1].is_sorted())
+    let nada: List<int> = []
+    assert(nada.is_sorted() && same_items(nada, nada))
+    assert(same_items([3, 1, 2, 1], [1, 1, 2, 3]))
+    assert(!same_items([3, 1, 2, 2], [1, 1, 2, 3]))
+    assert(!same_items([1], [1, 1]))
+    assert(same_items(["b", "a"], ["a", "b"]))
+}
+test "cortes de un texto" {
+    let t = "año€"
+    var buenos: List<int> = []
+    for i in -2..12 { if t.is_boundary(i) { buenos.push(i) } }
+    assert(buenos == [0, 1, 3, 4, 7])
+    assert("".is_boundary(0) && !"".is_boundary(1))
+}
+test "struct que cumplen siempre algo" {
+    var h = Hora { h: 23, m: 59 }
+    h.m = 0
+    h.h -= 23
+    assert(h.h == 0)
+    var a = Anillo.nuevo("x".to_string())
+    assert(a.mete("y".to_string()) == 2)
+    a.gira()
+    assert(a.actual() == "y")
+    a.gira()
+    assert(a.actual() == "x")
+    let copia = a.clone()
+    assert(copia.cosas.len() == 2)
+    var c = Caja { hora: h, otras: [Hora { h: 1, m: 1 }, Hora { h: 2, m: 2 }], veces: 0 }
+    var i = 0
+    c.otras[{ i += 1; i }].m = 30
+    assert(i == 1 && c.otras[1].m == 30 && c.otras[0].m == 1)
+    c.otras[{ i -= 1; i }].m += 5
+    assert(i == 0 && c.otras[0].m == 6)
+    // Lo que no entra en lo que promete se presta como siempre.
+    for mut o in c.otras { o.h = 5 }
+    assert(all o in c.otras { o.h == 5 })
+    c.hora = Hora { h: 12, m: 0 }
+    c.hora.m = 5
+    let v = Box.new(c)
+    assert(v.hora.m == 5)
+}
+test "dentro de una caja" {
+    var b = Box.new(Hora { h: 3, m: 4 })
+    b.m = 59
+    b.h += 1
+    assert(b.h == 4 && b.m == 59)
+    var o = Some(Hora { h: 3, m: 4 })
+    match mut o { Some(x) => x.m = 9, None => {} }
+    assert(o.unwrap().m == 9)
+}
