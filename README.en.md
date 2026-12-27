@@ -35,17 +35,17 @@ We measure how far we are. "Today" is version 0.4, on the 17 programs in [ejempl
 | | Goal | Today |
 |:--|:--|:--|
 | **Human work:** proofs you have to write | none | none |
-| **Reach:** functions it has an answer for | 41 of 41 | **27 of 41** |
-| **Detail:** individual checks covered | 167 of 167 | **130 of 167** (78 %) |
+| **Reach:** functions it has an answer for | 41 of 41 | **29 of 41** |
+| **Detail:** individual checks covered | 167 of 167 | **134 of 167** (80 %) |
 | **Time:** proving, if compiling takes 1 | 1 | about **4** |
 
-The 27 answers are **12** functions proven, **7** that take and read nothing and were checked by running them in full, and **8**
+The 29 answers are **18** functions proven, **7** that take and read nothing and were checked by running them in full, and **4**
 with a bug and the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from
 any program. Repeat them with `python bench/meta.py`.
 
-The 27 are the same as in 0.3: what is new in 0.4 shows mostly when you write something down. In the
-[calculator](ejemplos/calculadora.fra) it proves 1 function out of 7; with a single line saying what its `struct` always
-satisfies, [it proves them all](ejemplos/demostrado/calculadora.fra).
+In 0.3 it proved 12. Most of the difference is the [calculator](ejemplos/calculadora.fra): it used to prove 1 function out of 7
+and now it proves all 7, with no change to the program. Fragua finds out by itself that the reading position never falls outside
+the text or in the middle of a letter. That holds for what that program can do, and the answer says so.
 
 No program can decide this for all possible programs, so "I don't know" will always exist. The aim is to make it rare in the
 programs people really write.
@@ -101,7 +101,8 @@ fn sort_it(mut l: List<int>)
 
 `fragua prove` proves it for every list, and nobody had to explain why the two loops work. Write `<` instead of `>` and it answers
 with a list that breaks it: `[1, 0]`. There is also `all x in l { … }` and `any x in l { … }`, and a `struct` can state what
-its fields always satisfy. [The whole example](ejemplos/demostrado/ordenar.fra).
+its fields always satisfy. Often you do not even have to: `fragua prove --all` finds out what each `struct` in your program always
+satisfies, and shows it. [The whole example](ejemplos/demostrado/ordenar.fra).
 
 ## Get started
 

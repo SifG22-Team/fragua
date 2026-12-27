@@ -80,7 +80,23 @@ se mueven en el bucle. Cuando se cambia un elemento, lo que se sabía sigue vali
 volver a demostrarlo.
 
 **Lo que un `struct` cumple siempre.** Su `requires` es una obligación al crearlo y tras cada cambio de un campo del que hable. A
-cambio, se da por sabido al leer sus campos.
+cambio, se da por sabido al leer sus campos. Si cambian varios campos en líneas seguidas, la obligación va tras la última, y
+hasta entonces no se da nada por sabido.
+
+**Lo que descubre de un `struct`.** Si no lleva `requires`, Fragua lo busca:
+
+1. Propone condiciones sobre sus campos: números entre sí, con las longitudes y con las cifras que el programa pone a su lado.
+2. Las supone todas a la vez, e intenta demostrar cada una en cada sitio del programa que crea o cambia ese `struct`, también en
+   los tests, en los `drop` y en cada versión de una función genérica.
+3. Quita las que fallan en alguno y vuelve a empezar, porque quizá sostenían a otras. Cuando no cae ninguna, ha terminado.
+
+Lo que queda es cierto por inducción: la primera vez que dejara de cumplirse tendría que ser en uno de esos sitios, y hasta
+entonces todo lo supuesto era verdad. Vale para los valores que puede crear **ese programa**, y la respuesta lo dice: «con lo que
+crea este programa». No se supone nada de un `struct` que cruza a C, que nadie crea o cuyas condiciones cuesta demasiado
+comprobar. Ese límite se cuenta en trabajo y no en segundos, para que la respuesta no dependa del ordenador.
+
+**Funciones que reciben otra.** `map`, `filter`, `fold` y `count` se siguen por dentro, con la función que les escribes en la
+propia llamada, como si el bucle estuviera ahí. Solo si esa función no cambia nada de fuera.
 
 **Llamadas y recursión.** De una función llamada se usa lo que promete. En una función recursiva, usar su propia promesa
 en las llamadas internas equivale a una demostración por inducción, válida si la función termina. La definición de una
@@ -148,12 +164,11 @@ Hay partes del lenguaje que el demostrador trata como desconocidas. No da una re
 
 - El valor de los decimales.
 - El contenido de los textos y de los mapas; sí sus longitudes y si una clave está.
-- Las listas que se recorren cambiándolas (`mut`) y el contenido de las que salen de `map` o `filter`.
-- Las afirmaciones que emparejan posiciones en sentidos contrarios, como que una lista es otra al revés.
-- Lo que un `struct` cumple siempre, si no se escribe como `requires`.
+- Lo que hacen con una lista las funciones que cambian algo de fuera, como `l.each(|x| total += x)`.
+- Lo que cumple siempre un `enum`, o un `struct` si no es una comparación sencilla entre sus campos.
 - Que un contador no llega nunca al límite porque harían falta siglos: para él, podría llegar.
 
-Los dos últimos explican buena parte de las funciones que hoy quedan sin respuesta.
+El último explica buena parte de las funciones que hoy quedan sin respuesta.
 
 **Hay un límite que no depende de Fragua.** Desde Turing se sabe que ningún programa puede decidir, para todos los programas
 posibles, si se detienen o fallan. Por eso «no lo sé» existirá siempre. La meta no es responder sobre todos los programas
@@ -166,10 +181,10 @@ No tienen anotaciones puestas para ayudar. Los escribimos nosotros, así que ind
 con cualquier programa. Una prueba automática (`objetivo`, en `tests/suite.rs`) impide que las funciones con respuesta bajen de
 una versión a otra. 
 
-El tiempo de demostrar incluye buscar fallos en lo que no se cierra. En Windows ARM64, en la mejor pasada: 18,5 segundos en
-demostrar los 17 programas y 4,3 en compilarlos. Más de la mitad de ese tiempo se va en tres programas con funciones sin cerrar
-(`fib`, `mandel` y `demostrar`). En cambio, `matrix` y `nbody`, demostrados enteros, tardan 0,02 segundos, frente a los 0,16 y
-0,28 de compilarlos.
+El tiempo de demostrar incluye buscar fallos en lo que no se cierra. En Windows ARM64, 19,4 segundos en
+demostrar los 17 programas y 4,7 en compilarlos. Más de la mitad de ese tiempo se va en tres programas con funciones sin cerrar
+(`fib`, `mandel` y `demostrar`). En cambio, `matrix` y `nbody`, demostrados enteros, tardan unos 0,03 segundos, frente a los 0,21 y
+0,30 de compilarlos.
 
 Los programas de `ejemplos/demostrado` y `bench/demostrado` no entran en estas cuentas, porque sí llevan escrito lo que piden.
 
@@ -177,12 +192,17 @@ Los programas de `ejemplos/demostrado` y `bench/demostrado` no entran en estas c
 los ejecuta por turnos y toma el mejor tiempo de cada uno. La media es geométrica, la habitual para comparar proporciones.
 `python bench/demostrado/medir.py` hace lo mismo para ver qué se gana con `--prove`.
 
-**La búsqueda de errores.** Dos programas inventan código sin parar para intentar desmentir a Fragua:
+**La búsqueda de errores.** Tres programas inventan código sin parar para intentar desmentir a Fragua:
 
 - `python pruebas/azar/azar.py` altera funciones al azar y, a las que Fragua da por demostradas, les lanza miles de valores.
 - `python pruebas/azar/memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que tocar memoria liberada
-  corta el programa. Para saber que de verdad detecta fallos, se probó también con copias del compilador estropeadas a propósito.
+  corta el programa.
+- `python pruebas/azar/structs.py` inventa programas con un `struct` y comprueba al ejecutarlos todo lo que Fragua ha descubierto
+  de él. También mira que hagan lo mismo con `--prove` y sin él.
+
+Para saber que `memoria.py` y `structs.py` detectan fallos de verdad, se probaron también con copias del compilador estropeadas a
+propósito.
 
 Han encontrado errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En la versión final de la 0.4 no
-encontraron ninguno: de 422 funciones dadas por demostradas no se paró ninguna, y de 4.441 ejecutadas ninguna
-rompió la memoria. Eso es un indicio, no una demostración: la 0.3 también pasó esa búsqueda y daba por buena una promesa falsa.
+encontraron ninguno: de 306 funciones dadas por demostradas no se paró ninguna, de 4.371 ejecutadas ninguna
+rompió la memoria, y en 146 programas con `struct` no hubo nada descubierto que fuera falso. Eso es un indicio, no una demostración: la 0.3 también pasó esa búsqueda y daba por buena una promesa falsa.

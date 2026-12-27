@@ -12,15 +12,19 @@ el lenguaje puede cambiar.
   «ordena sin perder nada», y `fragua prove` lo demuestra solo para ordenaciones de varios tipos, búsquedas,
   máximos o mezclas. Lo que se conserva en cada vuelta lo encuentra él.
 - **Struct que siempre cumplen algo.** Un `struct` puede llevar `requires`. Se comprueba al crearlo y tras cada
-  cambio, y a cambio el demostrador lo da por sabido. Con una línea, el ejemplo de la calculadora pasa de 1
-  función demostrada de 7 a todas.
+  cambio, y a cambio el demostrador lo da por sabido. Los cambios en líneas seguidas se comprueban juntos.
+- **Y si no lo escribes, lo descubre.** `fragua prove --all` averigua qué cumple siempre cada `struct` en tu
+  programa: que una hora es menor que 24, que dos listas miden lo mismo, que una posición cae dentro de un
+  texto. La calculadora de los ejemplos, sin cambiarle nada, pasa de 1 función demostrada de 7 a todas.
+- **Sigue más bucles:** `for mut`, los que van del revés, y `map`, `filter`, `fold` y `count` con lo que hace la
+  función que les das.
 - **Lo demostrado corre más.** `fragua build --prove` (también `run` y `test`) no pone las comprobaciones que
   consigue demostrar. En bucles sobre listas de números puede ir varias veces más rápido; en otros programas
   no se nota. Con esa opción te fías del demostrador también para la memoria.
 - `texto.is_boundary(i)`: si en `i` empieza una letra.
 - El demostrador razona mejor cuando hay muchos casos, y entra en funciones cortas que tienen un bucle.
 - El editor conoce lo nuevo y enseña lo que cumple cada `struct`.
-- Dos ejemplos en `ejemplos/demostrado`.
+- Una ordenación demostrada, en `ejemplos/demostrado`.
 
 **Fallos corregidos**
 

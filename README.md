@@ -48,16 +48,16 @@ programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están:
 | | Meta | Hoy |
 |:--|:--|:--|
 | **Trabajo de la persona:** demostraciones que hay que escribir | ninguna | ninguna |
-| **Alcance:** funciones sobre las que da una respuesta | 41 de 41 | **27 de 41** |
-| **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **130 de 167** (78 %) |
+| **Alcance:** funciones sobre las que da una respuesta | 41 de 41 | **29 de 41** |
+| **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **134 de 167** (80 %) |
 | **Tiempo:** cuánto tarda en demostrar, si compilar tarda 1 | 1 | alrededor de **4** |
 
-Las 27 respuestas son de tres clases: **12** funciones demostradas, **7** que no reciben ni leen nada y se han comprobado
-ejecutándolas enteras, y **8** con un fallo y los valores que lo provocan. En las otras 14, Fragua dice que no lo sabe.
+Las 29 respuestas son de tres clases: **18** funciones demostradas, **7** que no reciben ni leen nada y se han comprobado
+ejecutándolas enteras, y **4** con un fallo y los valores que lo provocan. En las otras 12, Fragua dice que no lo sabe.
 
-Son las mismas 27 que en la 0.3: lo nuevo de la 0.4 se nota sobre todo cuando escribes algo. En la
-[calculadora](ejemplos/calculadora.fra), por ejemplo, demuestra 1 función de 7. Con una sola línea que dice qué cumple siempre su
-`struct`, [las demuestra todas](ejemplos/demostrado/calculadora.fra).
+En la 0.3 las demostradas eran 12. La diferencia está sobre todo en la [calculadora](ejemplos/calculadora.fra): antes demostraba 1
+función de 7 y ahora las 7, sin haber cambiado el programa. Fragua descubre sola que la posición por la que va leyendo nunca cae
+fuera del texto ni en mitad de una letra. Eso vale para lo que ese programa puede hacer, y la respuesta lo dice.
 
 Ese 4 es una suma y esconde dos casos muy distintos. Los programas que cierra del todo, como `matrix` o `nbody`, los demuestra en unas 10
 veces menos de lo que tarda en compilarlos. Lo que pesa es buscar fallos cuando no encuentra la demostración, así que mejorar el
@@ -75,7 +75,7 @@ Turing. La respuesta «no lo sé» existirá siempre. Lo que buscamos es que sea
 
 1. **Afirmaciones sobre todos los elementos.** *Hecho en la 0.4:* demuestra que un algoritmo ordena, y no solo que no se detiene.
 2. **Demostrado y, por eso, más rápido.** *Hecho en la 0.4,* con `--prove`: las comprobaciones demostradas no van en el programa.
-3. **Cerrar el hueco.** En la 0.4 ya puedes escribir lo que un `struct` cumple siempre. Falta que lo descubra por su cuenta.
+3. **Cerrar el hueco.** *Empezado en la 0.4:* descubre por su cuenta lo que un `struct` cumple siempre. Faltan 33 comprobaciones de 167, y el tiempo.
 4. **Fragua demostrada con Fragua.** Empezando por su propia biblioteca.
 
 ## Un ejemplo
@@ -196,6 +196,9 @@ struct Clock { hour: int, minute: int }
     requires hour >= 0 && hour < 24
     requires minute >= 0 && minute < 60
 ```
+
+Muchas veces ni siquiera hace falta escribirlo: `fragua prove --all` descubre qué cumple siempre cada `struct` en tu programa, y te lo
+enseña.
 
 ## El lenguaje
 
@@ -427,14 +430,15 @@ La batería (`cargo test`) pasa entera en Windows y Linux, en x64 y ARM64, antes
 
 - programas correctos, que se ejecutan también vigilando cada bloque de memoria;
 - más de 170 programas con errores que el compilador debe rechazar;
-- 90 promesas ciertas que debe demostrar y 97 falsas, que parecen ciertas y no puede dar por buenas;
+- 105 promesas ciertas que debe demostrar y 114 falsas, que parecen ciertas y no puede dar por buenas;
 - todos los programas otra vez con `--prove`, vigilando la memoria: tienen que hacer lo mismo;
 - los ejemplos de la guía.
 
-Además, dos programas inventan código sin parar para intentar desmentir a Fragua. `azar.py` altera funciones y busca alguna que
+Además, tres programas inventan código sin parar para intentar desmentir a Fragua. `azar.py` altera funciones y busca alguna que
 se detenga después de haberla dado por demostrada. `memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que
-tocar memoria liberada corta el programa. En la versión final de la 0.4, de 422 demostradas no se detuvo ninguna, y de 4.441
-ejecutadas ninguna rompió la memoria.
+tocar memoria liberada corta el programa. `structs.py` inventa programas y vigila que se cumpla lo que Fragua descubre de sus
+`struct`. En la versión final de la 0.4, de 306 demostradas no se detuvo ninguna, de 4.371 ejecutadas ninguna rompió la memoria, y
+en 146 programas no hubo nada descubierto que fuera mentira.
 
 En la 0.3, en cambio, se les escapó una promesa falsa dada por buena. Está corregida y anotada en [CAMBIOS.md](CAMBIOS.md).
 
@@ -445,7 +449,7 @@ Eso da confianza, pero no es una demostración. Por eso es tan útil que otras p
 <details>
 <summary><b>Cómo está hecha y cómo construirla</b></summary>
 
-Unas 17.000 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y unas 2.000 líneas de soporte en C (`rt/`).
+Unas 17.500 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y unas 2.000 líneas de soporte en C (`rt/`).
 Con Rust instalado, `cargo build --release` deja el compilador en `target/release`.
 
 `lexer.rs` → `parser.rs` → `check.rs` (tipos) → `own.rs` (memoria) → `cg.rs` (LLVM IR) → clang

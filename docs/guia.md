@@ -260,9 +260,43 @@ test "medianoche" {
 }
 ```
 
-Se comprueba al crearlo y después de cada cambio, uno a uno: si dos campos tienen que cambiar a la vez,
-crea el struct de nuevo. Un campo del que habla el `requires` no se puede recorrer con `for mut` ni abrir
-con `match mut`, porque el cambio se haría sin que nadie mirara.
+Se comprueba al crearlo y después de cada cambio. Si dos campos tienen que cambiar a la vez, cámbialos en
+líneas seguidas y se comprueba tras la última:
+
+```fragua
+struct Pairs { keys: List<int>, vals: List<int> }
+    requires keys.len() == vals.len()
+
+impl Pairs {
+    fn put(mut self, k: int, v: int) {
+        self.keys.push(k)
+        self.vals.push(v)
+    }
+}
+```
+
+Entre una línea y la otra no puede haber nada más, ni la segunda usar el struct entero o salir de la función.
+Un campo del que habla el `requires` no se puede recorrer con `for mut` ni abrir con `match mut`, porque el
+cambio se haría sin que nadie mirara. Por lo mismo, no se puede prestar a C un struct con `requires` para que
+lo cambie.
+
+### Lo que descubre por su cuenta
+
+Muchas veces no hace falta escribirlo. `fragua prove --all` propone condiciones sencillas para cada `struct`
+sin `requires`, se queda con las que se cumplen en todos los sitios que lo crean o lo cambian, y las enseña:
+
+```
+$ fragua prove --all calculadora.fra
+  siempre cumple  Parser: text.is_boundary(pos)
+  nada la para    peek  (con lo que crea este programa)
+```
+
+Lo del paréntesis importa: vale para los valores que puede crear **este programa**, no para cualquiera que se
+pudiera escribir. Si añades una línea que crea un `Parser` de otra manera, puede dejar de ser cierto, y al
+volver a pasar `prove` lo verás. Si quieres que se cumpla siempre, escribe el `requires`.
+
+Propone comparar números entre sí, con el tamaño de las listas y los textos, y con las cifras que aparecen
+a su lado en el programa. `--prove` también aprovecha lo que descubre. El editor no, porque tardaría en cada tecla.
 
 ### Quitar lo que sobra
 

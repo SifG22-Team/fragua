@@ -57,8 +57,8 @@ impl Window {
     fn drop(mut self) { fw_close(self.id) }
 
     // ---- qué ha pasado ----
-    fn width(self) -> int { fw_state(self.id, 0) }
-    fn height(self) -> int { fw_state(self.id, 1) }
+    fn width(self) -> int ensures result >= 0 && result <= 65535 { max(0, min(fw_state(self.id, 0), 65535)) }
+    fn height(self) -> int ensures result >= 0 && result <= 65535 { max(0, min(fw_state(self.id, 1), 65535)) }
     fn mouse(self) -> (int, int) { (fw_state(self.id, 2), fw_state(self.id, 3)) }
     // Acaban de soltar el botón del ratón; sigue apretado.
     fn clicked(self) -> bool { fw_state(self.id, 4) != 0 }

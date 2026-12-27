@@ -327,7 +327,7 @@ fn objetivo() {
     });
     let [free, fns, broken, proved, checks, shown] = *total.lock().unwrap();
     println!("{free} de {fns} funciones y {broken} con ejemplo · {proved} de {checks} comprobaciones y {shown} con ejemplo");
-    assert!(free >= 19 && free + broken >= 27, "{free} de {fns} funciones, {broken} con ejemplo, {proved} de {checks} comprobaciones");
+    assert!(free >= 25 && free + broken >= 29, "{free} de {fns} funciones, {broken} con ejemplo, {proved} de {checks} comprobaciones");
 }
 
 /// Los programas de las carpetas `demostrado` llevan escrito lo que piden, y con eso nada los para.
@@ -336,7 +336,7 @@ fn anotados() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let all = ["ejemplos", "bench"].map(|d| std::fs::read_dir(root.join(d).join("demostrado")).unwrap());
     let v: Vec<_> = all.into_iter().flatten().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "fra")).collect();
-    assert!(v.len() >= 4);
+    assert!(v.len() >= 3);
     parallel(v, |p| {
         let (ok, out) = fragua(&["prove", "--all", p]);
         if ok && !out.contains("podría pararse") && !out.contains("se para ") { Ok(()) } else { Err(out) }
