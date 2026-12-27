@@ -184,13 +184,109 @@ Hay tres respuestas:
 - **FALSO**: enseña el caso más sencillo que ha encontrado.
 - **sin cerrar**: no encuentra la demostración ni un fallo, y dice cuántos casos ha probado.
 
-En los contratos los números son los de las matemáticas, sin límite de tamaño. Lo demostrado no
-se vuelve a comprobar al ejecutar; lo demás se comprueba siempre: `requires` al entrar y
-`ensures` al salir. Las posiciones de las listas se comprueban siempre, demostradas o no.
+En los contratos los números son los de las matemáticas, sin límite de tamaño. Al compilar,
+Fragua intenta demostrar también las promesas, y las que demuestra no se comprueban al ejecutar. Lo
+demás se comprueba siempre: `requires` al entrar, `ensures` al salir, y cada suma y cada posición.
 
-Entiende bien enteros, condiciones, bucles, recursión, longitudes de listas, struct, enum y
-tuplas. No sigue los decimales, el contenido de los textos y mapas, las listas que se recorren
-con `mut` ni lo que hacen las funciones anónimas.
+Entiende bien enteros, condiciones, bucles, recursión, listas, struct, enum y tuplas. No sigue los
+decimales, el contenido de los textos y mapas, las listas que se recorren con `mut` ni las que
+salen de `map` o `filter`.
+
+### Sobre listas enteras
+
+`all x in l { … }` es cierto si todos lo cumplen, y `any x in l { … }`, si lo cumple alguno. Van con
+una lista o con un rango, y sirven en cualquier sitio, no solo en los contratos. En un `ensures`,
+`old(…)` es lo que valía algo al entrar en la función.
+
+```fragua
+fn insertion_sort(mut l: List<int>)
+    ensures l.is_sorted() && same_items(l, old(l))
+{
+    for i in 1..l.len() {
+        var j = i
+        while j > 0 && l[j - 1] > l[j] {
+            l.swap(j - 1, j)
+            j -= 1
+        }
+    }
+}
+
+fn largest(l: [int]) -> int
+    requires l.len() > 0
+    ensures all x in l { x <= result }
+    ensures any x in l { x == result }
+{
+    var m = l[0]
+    for x in l { if x > m { m = x } }
+    m
+}
+
+test "ordenar y buscar el mayor" {
+    var l = [3, 1, 2]
+    insertion_sort(mut l)
+    assert(l == [1, 2, 3])
+    assert(largest(l) == 3 && all i in 1..l.len() { l[i - 1] < l[i] })
+}
+```
+
+`fragua prove` demuestra las dos para cualquier lista. Lo que se conserva en cada vuelta lo encuentra
+él. `is_sorted()` dice si una lista va de menor a mayor, y `same_items(a, b)`, si dos listas tienen lo
+mismo, quizá en otro orden: sin eso, una función que lo borrara todo también «ordenaría».
+
+Al ejecutar, `all` y `any` se paran en cuanto saben la respuesta. `old(l)` guarda una copia de `l` si la
+promesa no está demostrada, y con listas grandes se nota.
+
+### Un struct que siempre cumple algo
+
+Detrás de un struct, `requires` dice qué cumplen siempre sus campos:
+
+```fragua
+struct Clock { hour: int, minute: int }
+    requires hour >= 0 && hour < 24
+    requires minute >= 0 && minute < 60
+
+impl Clock {
+    fn tick(mut self) {
+        if self.minute < 59 { self.minute += 1 } else { self.minute = 0; self.hour = (self.hour + 1) % 24 }
+    }
+    // No hay que pedir nada: un Clock ya lo cumple.
+    fn total(self) -> int ensures result >= 0 && result < 1440 { self.hour * 60 + self.minute }
+}
+
+test "medianoche" {
+    var c = Clock { hour: 23, minute: 59 }
+    c.tick()
+    assert(c.total() == 0)
+}
+```
+
+Se comprueba al crearlo y después de cada cambio, uno a uno: si dos campos tienen que cambiar a la vez,
+crea el struct de nuevo. Un campo del que habla el `requires` no se puede recorrer con `for mut` ni abrir
+con `match mut`, porque el cambio se haría sin que nadie mirara.
+
+### Quitar lo que sobra
+
+`fragua build --prove` intenta demostrar cada comprobación de tu programa (sumas, posiciones, divisiones,
+contratos) y no pone las que consigue demostrar. Las demás se quedan. Compilar tarda más, y lo que se
+gana depende del programa: mucho en un bucle que recorre listas de números, casi nada en otros. Suele
+bastar con decir en un `requires` entre qué valores están los datos:
+
+```fragua
+fn dot(a: [int], b: [int]) -> int
+    requires a.len() == b.len() && a.len() <= 1000000
+    requires all x in a { x >= 0 && x < 256 }
+    requires all x in b { x >= 0 && x < 256 }
+{
+    var s = 0
+    for i in 0..a.len() { s += a[i] * b[i] }
+    s
+}
+```
+
+Ten en cuenta que entonces te fías del demostrador también para la memoria: sin `--prove`, un error suyo
+no puede romperla. Vale igual para `run` y `test`.
+
+### Lo que puede parar un programa
 
 `fragua prove --all` mira además las funciones que no prometen nada y dice cuáles no puede parar
 nada: ni un desbordamiento, ni una posición que no existe, ni un `panic`. Mira también lo que se
@@ -454,7 +550,6 @@ vim.lsp.enable("fragua")
 - Un servidor cifrado (`https`): de momento va detrás de otro que lo haga. WebSockets.
 - Ventanas fuera de Windows, y en ellas imágenes, listas largas que se deslicen o copiar y pegar.
 - Dar una función de Fragua a C.
-- Demostrar «para todo elemento de la lista…»: `prove` no tiene cuantificadores.
 - Exigir por escrito qué debe saber hacer un tipo genérico (*traits*): se comprueba al usarlo.
 - Paquetes y espacios de nombres.
 - Guardar funciones en variables o estructuras: solo se pueden pasar como argumento.

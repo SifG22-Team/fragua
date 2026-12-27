@@ -56,7 +56,9 @@ sabe en ese punto. Lo hace un motor propio (`src/logic.rs`) que combina:
 - polinomios con coeficientes exactos, sin redondeos;
 - el método del símplex con fracciones exactas para las desigualdades, ajustadas a números enteros;
 - productos de desigualdades conocidas, y que un cuadrado nunca es negativo;
-- la separación en casos cuando hay un «o».
+- la separación en casos cuando hay un «o»: de cada contradicción aprende qué combinación era imposible, para no
+  repetirla;
+- las afirmaciones sobre todos los elementos de una lista, aplicadas a las posiciones que aparecen en la obligación.
 
 Solo responde que sí cuando ha encontrado la contradicción. Si agota el esfuerzo permitido, o si un número intermedio
 no cabe en 128 bits, responde que no lo sabe.
@@ -71,6 +73,14 @@ no cabe en 128 bits, responde que no lo sabe.
    revisar las demás, hasta que no cae ninguna.
 
 Lo que queda está demostrado por inducción sobre el número de vueltas.
+
+**Listas.** Con las listas hace lo mismo, pero lo que propone habla de un tramo entero: «de aquí a aquí está ordenado»,
+«todo lo de la izquierda es menor que esto», «esta parte es igual que la de antes». Los tramos van entre las posiciones que
+se mueven en el bucle. Cuando se cambia un elemento, lo que se sabía sigue valiendo en las demás posiciones, y en esa hay que
+volver a demostrarlo.
+
+**Lo que un `struct` cumple siempre.** Su `requires` es una obligación al crearlo y tras cada cambio de un campo del que hable. A
+cambio, se da por sabido al leer sus campos.
 
 **Llamadas y recursión.** De una función llamada se usa lo que promete. En una función recursiva, usar su propia promesa
 en las llamadas internas equivale a una demostración por inducción, válida si la función termina. La definición de una
@@ -120,7 +130,11 @@ Una demostración vale lo que valen las piezas en las que se apoya. En Fragua ha
 - **las funciones de C** que declares, que deben hacer lo que dice su declaración.
 
 Nada de eso está demostrado formalmente. Un error del demostrador podría hacer que diera por cierta una promesa falsa. No
-puede, en cambio, romper la memoria: el acceso a cada posición se comprueba siempre al ejecutar, aunque esté demostrado.
+puede, en cambio, romper la memoria: el acceso a cada posición se comprueba siempre al ejecutar, aunque esté demostrado. La
+excepción es `--prove`, que quita las comprobaciones demostradas: con esa opción, la memoria depende también del demostrador.
+
+De la biblioteca, el demostrador da por sabido lo que hacen sus funciones con las listas. Por ejemplo, que `sort` ordena: puede
+demostrarlo de una función escrita en Fragua que ordene, pero la de la biblioteca usa punteros y no la ha demostrado.
 
 Quedan **fuera** de lo que se demuestra:
 
@@ -134,12 +148,12 @@ Hay partes del lenguaje que el demostrador trata como desconocidas. No da una re
 
 - El valor de los decimales.
 - El contenido de los textos y de los mapas; sí sus longitudes y si una clave está.
-- Los valores que hay dentro de una lista: sabe cuántos son, no entre qué límites están.
-- Las listas que se recorren cambiándolas (`mut`).
-- Lo que hacen las funciones anónimas.
+- Las listas que se recorren cambiándolas (`mut`) y el contenido de las que salen de `map` o `filter`.
+- Las afirmaciones que emparejan posiciones en sentidos contrarios, como que una lista es otra al revés.
 - Lo que un `struct` cumple siempre, si no se escribe como `requires`.
+- Que un contador no llega nunca al límite porque harían falta siglos: para él, podría llegar.
 
-El último y el tercero explican buena parte de las funciones que hoy quedan sin respuesta.
+Los dos últimos explican buena parte de las funciones que hoy quedan sin respuesta.
 
 **Hay un límite que no depende de Fragua.** Desde Turing se sabe que ningún programa puede decidir, para todos los programas
 posibles, si se detienen o fallan. Por eso «no lo sé» existirá siempre. La meta no es responder sobre todos los programas
@@ -152,13 +166,16 @@ No tienen anotaciones puestas para ayudar. Los escribimos nosotros, así que ind
 con cualquier programa. Una prueba automática (`objetivo`, en `tests/suite.rs`) impide que las funciones con respuesta bajen de
 una versión a otra. 
 
-El tiempo de demostrar incluye buscar fallos en lo que no se cierra. En Windows ARM64, mejor de tres: 17,7 segundos en demostrar
-los 17 programas y 4,3 en compilarlos. Dos tercios de ese tiempo se van en tres programas con funciones sin cerrar (`fib`,
-`mandel` y `demostrar`). En cambio, `matrix` y `nbody`, demostrados enteros, tardan 0,02 y 0,03 segundos, frente a los 0,20 y
+El tiempo de demostrar incluye buscar fallos en lo que no se cierra. En Windows ARM64, en la mejor pasada: 18,5 segundos en
+demostrar los 17 programas y 4,3 en compilarlos. Más de la mitad de ese tiempo se va en tres programas con funciones sin cerrar
+(`fib`, `mandel` y `demostrar`). En cambio, `matrix` y `nbody`, demostrados enteros, tardan 0,02 segundos, frente a los 0,16 y
 0,28 de compilarlos.
+
+Los programas de `ejemplos/demostrado` y `bench/demostrado` no entran en estas cuentas, porque sí llevan escrito lo que piden.
 
 **La velocidad.** `python bench/medir.py` compila cada programa en los tres lenguajes, comprueba que la salida sea idéntica,
 los ejecuta por turnos y toma el mejor tiempo de cada uno. La media es geométrica, la habitual para comparar proporciones.
+`python bench/demostrado/medir.py` hace lo mismo para ver qué se gana con `--prove`.
 
 **La búsqueda de errores.** Dos programas inventan código sin parar para intentar desmentir a Fragua:
 
@@ -166,6 +183,6 @@ los ejecuta por turnos y toma el mejor tiempo de cada uno. La media es geométri
 - `python pruebas/azar/memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que tocar memoria liberada
   corta el programa. Para saber que de verdad detecta fallos, se probó también con copias del compilador estropeadas a propósito.
 
-Antes de la 0.3 se corrigieron errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En la versión final no
-encontraron ninguno: de 159 funciones dadas por demostradas no se paró ninguna, y de 7.550 ejecutadas ninguna
-rompió la memoria. Eso es un indicio, no una demostración.
+Han encontrado errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En la versión final de la 0.4 no
+encontraron ninguno: de 422 funciones dadas por demostradas no se paró ninguna, y de 4.441 ejecutadas ninguna
+rompió la memoria. Eso es un indicio, no una demostración: la 0.3 también pasó esa búsqueda y daba por buena una promesa falsa.

@@ -18,7 +18,7 @@
 your program cannot fail.** When it succeeds, that holds for every possible value. When it finds a bug, it shows the values that
 cause it. When it cannot tell, it says so.
 
-> **Status:** version 0.3, experimental. Good for learning it, trying it out and writing small programs. The language may change,
+> **Status:** version 0.4, experimental. Good for learning it, trying it out and writing small programs. The language may change,
 > and we do not recommend it yet for anything critical.
 
 ## The goal
@@ -30,18 +30,22 @@ expensive: for the seL4 kernel, 7,500 lines of C took about
 [200,000 lines of handwritten proof](https://trustworthy.systems/projects/OLD/l4.verified/numbers). We believe the compiler can
 do a useful part of that work without asking for anything.
 
-We measure how far we are. "Today" is version 0.3, on the 17 programs in [ejemplos/](ejemplos) and [bench/](bench), as they are:
+We measure how far we are. "Today" is version 0.4, on the 17 programs in [ejemplos/](ejemplos) and [bench/](bench), as they are:
 
 | | Goal | Today |
 |:--|:--|:--|
 | **Human work:** proofs you have to write | none | none |
 | **Reach:** functions it has an answer for | 41 of 41 | **27 of 41** |
-| **Detail:** individual checks covered | 167 of 167 | **124 of 167** (74 %) |
+| **Detail:** individual checks covered | 167 of 167 | **130 of 167** (78 %) |
 | **Time:** proving, if compiling takes 1 | 1 | about **4** |
 
 The 27 answers are **12** functions proven, **7** that take and read nothing and were checked by running them in full, and **8**
 with a bug and the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from
 any program. Repeat them with `python bench/meta.py`.
+
+The 27 are the same as in 0.3: what is new in 0.4 shows mostly when you write something down. In the
+[calculator](ejemplos/calculadora.fra) it proves 1 function out of 7; with a single line saying what its `struct` always
+satisfies, [it proves them all](ejemplos/demostrado/calculadora.fra).
 
 No program can decide this for all possible programs, so "I don't know" will always exist. The aim is to make it rare in the
 programs people really write.
@@ -77,6 +81,28 @@ With an empty cart it divides by zero; Fragua has run it with that value. It als
 
 What is not proven is still checked while the program runs: it stops with a message instead of carrying on with wrong data.
 
+### Promises about whole lists
+
+`requires` is what a function asks for and `ensures` what it guarantees. Since 0.4 they can talk about every element of a list:
+
+```
+fn sort_it(mut l: List<int>)
+    ensures l.is_sorted() && same_items(l, old(l))
+{
+    for i in 1..l.len() {
+        var j = i
+        while j > 0 && l[j - 1] > l[j] {
+            l.swap(j - 1, j)
+            j -= 1
+        }
+    }
+}
+```
+
+`fragua prove` proves it for every list, and nobody had to explain why the two loops work. Write `<` instead of `>` and it answers
+with a list that breaks it: `[1, 0]`. There is also `all x in l { … }` and `any x in l { … }`, and a `struct` can state what
+its fields always satisfy. [The whole example](ejemplos/demostrado/ordenar.fra).
+
 ## Get started
 
 1. Download the package for your system from [Releases](../../releases), unpack it and add the folder to your PATH.
@@ -93,12 +119,26 @@ The keywords and the library are in English; the guide and the examples are in S
 Fragua produces native code with LLVM, like Rust, and performs similarly. Geometric mean of ten benchmarks on Linux: if Fragua
 takes 1, Rust takes 1.29 on ARM64 and 1.33 on x86-64. **That favours Fragua more than it should:** two benchmarks inflate it for
 reasons unrelated to the language. Without them Rust takes 1.08 and 1.02, nearly a tie, and it wins some. The full table is in the
-[Spanish README](README.md#velocidad).
+[Spanish README](README.md#velocidad). These figures are from 0.3.
+
+**What is proven runs faster.** `fragua build --prove` leaves out the overflow, position and division checks that it proves, and
+only those:
+
+| Milliseconds | Fragua | Fragua with `--prove` | Rust | Rust, checking sums |
+|:--|--:|--:|--:|--:|
+| dot (multiply and add two lists) | 591 | **86** | 91 | 268 |
+| blur (smooth a row of greys) | 514 | **65** | 90 | 530 |
+
+<sub>Windows ARM64, best of 15 alternating runs, 27 December 2026. The Rust versions are written the same way, with indexes; others
+might be faster. Repeat with `python bench/demostrado/medir.py`.</sub>
+
+It does not always help: on the ten benchmarks above, which say nothing about their data, it makes no measurable difference. These
+two state the range of their numbers in a `requires`, and that is enough.
 
 ## What it does not guarantee
 
 - **That the compiler has no bugs.** It is heavily tested, not proven. A bug in the prover could accept a false promise, but it
-  cannot break memory, because those checks stay in the program.
+  cannot break memory, because those checks stay in the program. With `--prove` you trust the prover for that too.
 - **That a program ends**, or that it does not run out of memory or stack.
 - **What C functions do**, if you call them.
 - **That the program does what you meant.** Only what is written is proven.

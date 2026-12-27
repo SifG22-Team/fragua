@@ -19,7 +19,7 @@
 su cuenta que tu programa no puede fallar.** Cuando lo consigue, queda demostrado para todos los valores posibles. Cuando
 encuentra un fallo, enseña con qué valores ocurre. Y cuando no llega, lo dice.
 
-> **Estado:** versión 0.3, experimental. Sirve para aprenderla, probarla y hacer programas pequeños. El lenguaje puede
+> **Estado:** versión 0.4, experimental. Sirve para aprenderla, probarla y hacer programas pequeños. El lenguaje puede
 > cambiar y no recomendamos usarla todavía en nada crítico.
 
 ## La meta
@@ -42,18 +42,22 @@ cueste nada pedirlo. Eso es lo que Fragua persigue.
 
 ### Cómo sabremos si hemos llegado
 
-Una meta que no se mide no compromete a nada, así que la dividimos en cuatro partes. «Hoy» es la versión 0.3, en los 17
+Una meta que no se mide no compromete a nada, así que la dividimos en cuatro partes. «Hoy» es la versión 0.4, en los 17
 programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están:
 
 | | Meta | Hoy |
 |:--|:--|:--|
 | **Trabajo de la persona:** demostraciones que hay que escribir | ninguna | ninguna |
 | **Alcance:** funciones sobre las que da una respuesta | 41 de 41 | **27 de 41** |
-| **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **124 de 167** (74 %) |
+| **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **130 de 167** (78 %) |
 | **Tiempo:** cuánto tarda en demostrar, si compilar tarda 1 | 1 | alrededor de **4** |
 
 Las 27 respuestas son de tres clases: **12** funciones demostradas, **7** que no reciben ni leen nada y se han comprobado
 ejecutándolas enteras, y **8** con un fallo y los valores que lo provocan. En las otras 14, Fragua dice que no lo sabe.
+
+Son las mismas 27 que en la 0.3: lo nuevo de la 0.4 se nota sobre todo cuando escribes algo. En la
+[calculadora](ejemplos/calculadora.fra), por ejemplo, demuestra 1 función de 7. Con una sola línea que dice qué cumple siempre su
+`struct`, [las demuestra todas](ejemplos/demostrado/calculadora.fra).
 
 Ese 4 es una suma y esconde dos casos muy distintos. Los programas que cierra del todo, como `matrix` o `nbody`, los demuestra en unas 10
 veces menos de lo que tarda en compilarlos. Lo que pesa es buscar fallos cuando no encuentra la demostración, así que mejorar el
@@ -69,11 +73,9 @@ Turing. La respuesta «no lo sé» existirá siempre. Lo que buscamos es que sea
 
 ### El camino
 
-1. **Cerrar el hueco.** Que descubra por su cuenta lo que un `struct` cumple siempre y entre qué límites están los elementos de
-   una lista o de un mapa. Ahí se queda hoy buena parte de lo que no responde.
-2. **Demostrado y, por eso, más rápido.** Quitar del programa las comprobaciones que ya están demostradas, porque sobran. Hoy
-   las de memoria se quedan siempre, por prudencia.
-3. **Afirmaciones sobre todos los elementos.** Poder demostrar que `sort` ordena, y no solo que no se detiene.
+1. **Afirmaciones sobre todos los elementos.** *Hecho en la 0.4:* demuestra que un algoritmo ordena, y no solo que no se detiene.
+2. **Demostrado y, por eso, más rápido.** *Hecho en la 0.4,* con `--prove`: las comprobaciones demostradas no van en el programa.
+3. **Cerrar el hueco.** En la 0.4 ya puedes escribir lo que un `struct` cumple siempre. Falta que lo descubra por su cuenta.
 4. **Fragua demostrada con Fragua.** Empezando por su propia biblioteca.
 
 ## Un ejemplo
@@ -158,6 +160,42 @@ $ fragua prove promesa.fra
 Para demostrarlo, Fragua ha descubierto por su cuenta que, tras `k` vueltas, `a` vale `fib(k)` y `b` vale `fib(k + 1)`. Con eso,
 la promesa queda demostrada para todo `n`, y no solo para los valores probados. También avisa de que, a partir de 92, la cuenta
 no cabe en un entero de 64 bits: en ese caso el programa se detiene, nunca devuelve un número falso.
+
+### Sobre listas enteras
+
+Desde la 0.4, una promesa puede hablar de todos los elementos de una lista. Esta función promete que al terminar la lista está
+ordenada y que tiene lo mismo que antes, sin perder ni repetir nada:
+
+```
+fn sort_it(mut l: List<int>)
+    ensures l.is_sorted() && same_items(l, old(l))
+{
+    for i in 1..l.len() {
+        var j = i
+        while j > 0 && l[j - 1] > l[j] {
+            l.swap(j - 1, j)
+            j -= 1
+        }
+    }
+}
+```
+
+```
+$ fragua prove ordenar.fra
+  demostrado   sort_it
+```
+
+Queda demostrado para cualquier lista, y nadie ha tenido que explicar por qué funcionan los dos bucles. Si escribes `<` en vez
+de `>`, responde `FALSO` y enseña una lista con la que falla: `[1, 0]`.
+
+En [ejemplos/demostrado](ejemplos/demostrado) está entero, con una búsqueda que si dice «no está» es que no está, y un reloj que
+nunca marca las 25:
+
+```
+struct Clock { hour: int, minute: int }
+    requires hour >= 0 && hour < 24
+    requires minute >= 0 && minute < 60
+```
 
 ## El lenguaje
 
@@ -256,6 +294,7 @@ fragua run hola
 | `fragua test programa.fra` | pasar las pruebas |
 | `fragua prove programa.fra` | demostrar lo que prometen tus funciones |
 | `fragua prove --all programa.fra` | mirar, además, si algo puede detener cada función |
+| `fragua build --prove programa.fra` | crear el ejecutable sin las comprobaciones que ya están demostradas |
 
 **En tu editor.** La extensión para VS Code, Brasa Code y Cursor marca los errores mientras escribes, completa, y encima de
 cada promesa indica si está demostrada. Descarga `fragua.vsix` de [Releases](../../releases) e instálala:
@@ -280,7 +319,23 @@ cuánto tarda cada lenguaje si Fragua tarda 1:
 
 **Esta media favorece a Fragua más de lo que debería.** Dos de las diez pruebas, `lines` y `trees`, la inflan por motivos que no
 tienen que ver con el lenguaje. Sin ellas, Rust queda en 1,08 y 1,02: casi un empate. En algunas pruebas gana Rust y en otras,
-Blood.
+Blood. Estas medidas son de la 0.3.
+
+### Lo demostrado corre más
+
+Comprobar cada suma y cada posición cuesta tiempo, sobre todo porque impide al procesador hacer varias a la vez. Si está
+demostrado que nunca fallan, sobran. `fragua build --prove` las quita, y solo esas:
+
+| Milisegundos | Fragua | Fragua con `--prove` | Rust | Rust, comprobando sumas |
+|:--|--:|--:|--:|--:|
+| dot (multiplicar y sumar dos listas) | 591 | **86** | 91 | 268 |
+| blur (suavizar una fila de grises) | 514 | **65** | 90 | 530 |
+
+<sub>Windows ARM64, mejor de 15 ejecuciones alternas, el 27-12-2026. Los cuatro dan la misma salida. Los de Rust están escritos
+igual, con índices; de otra forma quizá mejoren. Se repite con `python bench/demostrado/medir.py`.</sub>
+
+No es magia ni ocurre siempre: en las diez pruebas de arriba, que no dicen nada sobre sus datos, `--prove` no cambia el tiempo de
+forma apreciable. Estas dos dicen en un `requires` entre qué valores están los números, y con eso basta.
 
 <details>
 <summary><b>Las diez pruebas y cómo interpretarlas</b></summary>
@@ -349,13 +404,15 @@ con 32 GB, según su documentación.
 
 - No compila lo que usaría memoria ya liberada, la liberaría dos veces, cambiaría algo mientras otro lo mira o dejaría a dos
   hilos pisarse.
-- Los números que no caben y las posiciones que no existen se comprueban siempre, también en el programa optimizado.
+- Los números que no caben y las posiciones que no existen se comprueban siempre, también en el programa optimizado. Con
+  `--prove`, salvo donde está demostrado que no puede ocurrir.
 - Lo que aparece como demostrado se cumple para todos los valores que admite la función, siempre que termine.
 
 **No garantiza:**
 
 - **Que el compilador no tenga errores.** Está muy probado, pero no demostrado. Un error del demostrador podría dar por cierta
-  una promesa falsa; no puede romper la memoria, porque esas comprobaciones se quedan en el programa.
+  una promesa falsa. No puede romper la memoria, porque esas comprobaciones se quedan en el programa, salvo que lo compiles
+  con `--prove`: entonces te fías del demostrador también para eso.
 - **Que un programa termine**, ni que no se quede sin memoria o sin pila.
 - **Lo que hagan las funciones de C.** Si las declaras mal, pueden romper la memoria.
 - **Que el programa haga lo que querías.** Solo se demuestra lo que está escrito.
@@ -369,14 +426,17 @@ una función de Fragua a C.
 La batería (`cargo test`) pasa entera en Windows y Linux, en x64 y ARM64, antes de cada lanzamiento. Incluye:
 
 - programas correctos, que se ejecutan también vigilando cada bloque de memoria;
-- más de 150 programas con errores que el compilador debe rechazar;
-- 29 promesas ciertas que debe demostrar y 47 falsas, que parecen ciertas y no puede dar por buenas;
+- más de 170 programas con errores que el compilador debe rechazar;
+- 90 promesas ciertas que debe demostrar y 97 falsas, que parecen ciertas y no puede dar por buenas;
+- todos los programas otra vez con `--prove`, vigilando la memoria: tienen que hacer lo mismo;
 - los ejemplos de la guía.
 
 Además, dos programas inventan código sin parar para intentar desmentir a Fragua. `azar.py` altera funciones y busca alguna que
 se detenga después de haberla dado por demostrada. `memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que
-tocar memoria liberada corta el programa. En la versión final de la 0.3, de 159 demostradas no se detuvo ninguna, y de 7.550
+tocar memoria liberada corta el programa. En la versión final de la 0.4, de 422 demostradas no se detuvo ninguna, y de 4.441
 ejecutadas ninguna rompió la memoria.
+
+En la 0.3, en cambio, se les escapó una promesa falsa dada por buena. Está corregida y anotada en [CAMBIOS.md](CAMBIOS.md).
 
 Eso da confianza, pero no es una demostración. Por eso es tan útil que otras personas intenten romperla.
 
@@ -385,7 +445,7 @@ Eso da confianza, pero no es una demostración. Por eso es tan útil que otras p
 <details>
 <summary><b>Cómo está hecha y cómo construirla</b></summary>
 
-Unas 14.000 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y unas 2.000 líneas de soporte en C (`rt/`).
+Unas 17.000 líneas de Rust sin dependencias, más la biblioteca en Fragua (`std/`) y unas 2.000 líneas de soporte en C (`rt/`).
 Con Rust instalado, `cargo build --release` deja el compilador en `target/release`.
 
 `lexer.rs` → `parser.rs` → `check.rs` (tipos) → `own.rs` (memoria) → `cg.rs` (LLVM IR) → clang

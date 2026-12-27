@@ -1,0 +1,50 @@
+// Prueba:  fragua prove --all ejemplos/demostrado/ordenar.fra
+// Que ordena de verdad y que encuentra lo que busca, para cualquier lista. Sin escribir la demostración.
+
+fn sort_it(mut l: List<int>)
+    ensures l.is_sorted() && same_items(l, old(l))
+{
+    for i in 1..l.len() {
+        var j = i
+        while j > 0 && l[j - 1] > l[j] {
+            l.swap(j - 1, j)
+            j -= 1
+        }
+    }
+}
+
+fn find(l: [int], x: int) -> Option<int>
+    requires l.is_sorted()
+    ensures match result {
+        Some(i) => i >= 0 && i < l.len() && l[i] == x
+        None => all y in l { y != x }
+    }
+{
+    var (low, high) = (0, l.len())
+    while low < high {
+        let mid = low + (high - low) / 2
+        if l[mid] == x { return Some(mid) }
+        if l[mid] < x { low = mid + 1 } else { high = mid }
+    }
+    None
+}
+
+struct Clock { hour: int, minute: int }
+    requires hour >= 0 && hour < 24
+    requires minute >= 0 && minute < 60
+
+impl Clock {
+    fn tick(mut self) {
+        if self.minute < 59 { self.minute += 1 } else { self.minute = 0; self.hour = (self.hour + 1) % 24 }
+    }
+    fn total(self) -> int ensures result >= 0 && result < 1440 { self.hour * 60 + self.minute }
+}
+
+fn main() {
+    var l = [3, 1, 2]
+    sort_it(mut l)
+    print(l, find(l, 3))
+    var c = Clock { hour: 23, minute: 59 }
+    c.tick()
+    print(c, c.total())
+}

@@ -1,5 +1,41 @@
 # Cambios
 
+## 0.4.0
+
+Fragua ya puede demostrar que un algoritmo ordena, y lo que demuestra corre más. Sigue siendo experimental:
+el lenguaje puede cambiar.
+
+**Lo nuevo**
+
+- **Promesas sobre listas enteras.** `all x in l { … }` y `any x in l { … }`, con una lista o un rango, y
+  `old(…)`, lo que valía algo al entrar en la función. Con `l.is_sorted()` y `same_items(a, b)` se escribe
+  «ordena sin perder nada», y `fragua prove` lo demuestra solo para ordenaciones de varios tipos, búsquedas,
+  máximos o mezclas. Lo que se conserva en cada vuelta lo encuentra él.
+- **Struct que siempre cumplen algo.** Un `struct` puede llevar `requires`. Se comprueba al crearlo y tras cada
+  cambio, y a cambio el demostrador lo da por sabido. Con una línea, el ejemplo de la calculadora pasa de 1
+  función demostrada de 7 a todas.
+- **Lo demostrado corre más.** `fragua build --prove` (también `run` y `test`) no pone las comprobaciones que
+  consigue demostrar. En bucles sobre listas de números puede ir varias veces más rápido; en otros programas
+  no se nota. Con esa opción te fías del demostrador también para la memoria.
+- `texto.is_boundary(i)`: si en `i` empieza una letra.
+- El demostrador razona mejor cuando hay muchos casos, y entra en funciones cortas que tienen un bucle.
+- El editor conoce lo nuevo y enseña lo que cumple cada `struct`.
+- Dos ejemplos en `ejemplos/demostrado`.
+
+**Fallos corregidos**
+
+- **`prove` podía dar por demostrada una promesa falsa** si en el bucle había un límite calculado con algo que
+  cambia en cada vuelta, como `i < n / (m + 1)` cuando `m` crece. Estaba en la 0.3.0.
+- **Un `ensures` que hablaba de un parámetro `move` leía memoria ya liberada** al comprobarse. También en la 0.3.0.
+
+Si usas la 0.3.0, actualiza: los dos afectan a programas que compilaba sin avisar.
+
+**Cómo instalarlo**
+
+Como la 0.3.0: baja el paquete de tu sistema de aquí abajo, descomprímelo, pon la carpeta en el PATH e instala
+`clang` 18 o posterior (en Windows, `winget install MartinStorsjo.LLVM-MinGW.UCRT`; en Ubuntu,
+`sudo apt install clang lld`). Para el editor, `fragua.vsix`.
+
 ## 0.3.0
 
 La primera versión pública. Fragua sigue siendo experimental: el lenguaje puede cambiar.

@@ -9,7 +9,8 @@
 - **`bench/`:** nbody, fannkuch y binary-trees son problemas clásicos del *Computer Language
   Benchmarks Game*, con código propio.
 - **El demostrador** (`src/logic.rs`, `src/prove.rs`) está escrito desde cero con ideas conocidas:
-  símplex con la regla de Bland, eliminación de igualdades, sumas de potencias y búsqueda de
-  invariantes por descarte (como *Houdini*). La reducción de fallos sigue la idea de *Hypothesis*
+  símplex con la regla de Bland, eliminación de igualdades, sumas de potencias, búsqueda de
+  invariantes por descarte (como *Houdini*) y aprender de cada contradicción (como los resolvedores
+  *CDCL*). La reducción de fallos sigue la idea de *Hypothesis*
   (reducir los números sorteados, no los valores). No contiene código de ninguno.
 - **Rattle** (Apache 2.0) ha servido de inspiración; no hay código suyo aquí.
