@@ -24,7 +24,7 @@ use std::time::Instant;
 const RT: &str = include_str!("../rt/rt.c");
 
 const HELP_ES: &str = "\
-Fragua 0.3 — lenguaje de programación
+Fragua 0.4 — lenguaje de programación
 
   fragua run    programa.fra [argumentos]   compila y ejecuta
   fragua build  programa.fra [-o salida]    crea el ejecutable optimizado
@@ -38,9 +38,10 @@ Fragua 0.3 — lenguaje de programación
 
 Opciones: --fast  compila antes, sin optimizar     --time  muestra cuánto tarda cada paso
           --native  exprime este procesador (puede no ir en otros)
+          --prove   no comprueba al ejecutar lo que consigue demostrar (tarda más en compilar)
           --ir      escribe también el LLVM IR";
 const HELP_EN: &str = "\
-Fragua 0.3 — programming language
+Fragua 0.4 — programming language
 
   fragua run    program.fra [arguments]     compile and run
   fragua build  program.fra [-o output]     build the optimized executable
@@ -54,6 +55,7 @@ Fragua 0.3 — programming language
 
 Options: --fast  compile sooner, without optimizing  --time  show how long each step takes
          --native  use every feature of this CPU (may not run on others)
+         --prove   skip run-time checks that it manages to prove (compiling takes longer)
          --ir      also write the LLVM IR";
 
 fn spanish() -> bool {
@@ -463,7 +465,8 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
                 once.push(same);
             }
         }
-        items.push((d, v, slot));
+        // Lo que un struct cumple siempre se enseña con su nombre: «Hora.requires».
+        items.push((if d.name == parser::LAW { f.prog.cx.fn_name(id) } else { d.name.to_string() }, v, slot));
     }
     let std_open = std::env::var_os("FRAGUA_BIBLIOTECA").map(|_| {
         // Para quien trabaja en Fragua: qué falta por demostrar en la biblioteca que se usa.
@@ -485,7 +488,7 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
     };
     let (mut free, mut broken, mut asked, mut proved, mut shown, mut lies) = (0, 0, 0, 0, 0, 0);
     let n = items.len();
-    for (d, v, slot) in items {
+    for (name, v, slot) in items {
         let mut r = slot.and_then(|i| found[i].as_ref());
         // Quedarse sin pila no cuenta, ni a favor ni en contra; pero viene bien saberlo.
         let mut deep = None;
@@ -500,7 +503,7 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
         asked += v.asked.len();
         if v.never_stops() && matches!(r, Some(Broken { .. })) {
             lies += 1;
-            println!("  MENTIRA  {}", d.name);
+            println!("  MENTIRA  {}", name);
         }
         if v.never_stops() || whole {
             free += 1;
@@ -511,13 +514,13 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
             } else {
                 how = trusting(&v);
             }
-            println!("  {}  {}{how}", tr("nada la para  ", "cannot stop "), d.name);
+            println!("  {}  {}{how}", tr("nada la para  ", "cannot stop "), name);
             continue;
         }
         proved += v.asked.len() - open.len();
         if let Some(Broken { values, why, at, .. }) = r {
             broken += 1;
-            println!("  {}  {}", tr("se para       ", "stops       "), d.name);
+            println!("  {}  {}", tr("se para       ", "stops       "), name);
             let with = if values.is_empty() { String::new() } else { format!("{} {values}: ", tr("con", "with")) };
             println!("                    {with}{why}");
             if !at.is_empty() {
@@ -529,7 +532,7 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
                 open.retain(|p| !same(p));
             }
         } else {
-            println!("  {}  {}", tr("podría pararse", "could stop  "), d.name);
+            println!("  {}  {}", tr("podría pararse", "could stop  "), name);
             if let Some(v) = deep {
                 println!("                    {} {v} {}", tr("con", "with"), tr("se acaba la pila: demasiadas llamadas anidadas", "the stack runs out: too many nested calls"));
             }

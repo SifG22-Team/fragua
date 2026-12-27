@@ -724,7 +724,12 @@ mod tests {
             let mut v = vec![];
             for i in 0..5 {
                 let good = one(true);
-                let or = if i % 2 == 0 { F::any([one(false), good, one(false)]) } else { good };
+                let or = match i {
+                    0 | 2 => F::any([one(false), good, one(false)]),
+                    // Un «y» dentro de un «o» dentro de otro «y».
+                    4 => F::any([F::all([one(false), one(false)]), F::all([good, F::any([one(false), one(true)])]), one(false)]),
+                    _ => good,
+                };
                 v.push(or);
             }
             assert!(!refute(v.clone(), &mut 300), "{vals:?} cumple {v:?}");

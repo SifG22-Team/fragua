@@ -192,10 +192,14 @@ fn docs(text: &str, line: u32) -> String {
     v.join("\n")
 }
 
-/// Lo que promete una función: las líneas «requires» y «ensures» que siguen a la primera.
+/// Lo que promete una función o cumple un struct: las líneas «requires» y «ensures» que siguen a la primera.
 fn contract(text: &str, line: u32) -> String {
     let is = |l: &&str| l.trim_start().starts_with("requires ") || l.trim_start().starts_with("ensures ");
-    text.lines().skip(line as usize).take_while(is).map(|l| format!("\n    {}", l.trim().trim_end_matches('{').trim_end())).collect()
+    // Los de un struct van detrás de su llave.
+    let own = text.lines().skip((line as usize).saturating_sub(1));
+    let long = own.clone().next().is_some_and(|l| l.trim_start().starts_with("struct ") && !l.contains('}'));
+    let body = if long { own.clone().take_while(|l| !l.trim_start().starts_with('}')).count() } else { 0 };
+    own.skip(body + 1).take_while(is).map(|l| format!("\n    {}", l.trim().trim_end_matches('{').trim_end())).collect()
 }
 
 impl Server {
@@ -528,7 +532,7 @@ impl Doc {
             obj! { "name": if name.is_empty() { "test" } else { name }, "kind": kind, "range": r.clone(), "selectionRange": r }
         };
         let mut v: Vec<(Pos, Json)> = m.adts.iter().map(|a| (a.pos, item(a.name, if a.is_enum { 10 } else { 23 }, a.pos))).collect();
-        for f in &m.fns {
+        for f in m.fns.iter().filter(|f| f.name != LAW) {
             let name = match &f.self_ty {
                 Some(TypeE::Name(_, t, _)) => format!("{t}.{}", f.name),
                 _ => f.name.to_string(),
@@ -603,7 +607,7 @@ impl Doc {
                 if d.is_enum {
                     d.variants.iter().for_each(|v| add(v.0, 20, d.name, String::new()));
                 }
-                let mut fs: Vec<_> = cx.methods.iter().filter(|(k, _)| k.0 == d.name && !k.1.starts_with("__")).map(|(k, f)| (k.1, *f)).collect();
+                let mut fs: Vec<_> = cx.methods.iter().filter(|(k, _)| k.0 == d.name && !k.1.starts_with("__") && k.1 != LAW).map(|(k, f)| (k.1, *f)).collect();
                 fs.sort_unstable();
                 for (n, i) in fs {
                     let d = &cx.fns[i];
@@ -614,7 +618,7 @@ impl Doc {
             }
             return out;
         }
-        for w in ["fn", "let", "var", "if", "else", "match", "for", "in", "while", "loop", "return", "break", "continue", "struct", "enum", "impl", "use", "const", "test", "true", "false", "requires", "ensures", "mut", "move", "as"] {
+        for w in ["fn", "let", "var", "if", "else", "match", "for", "in", "while", "loop", "return", "break", "continue", "struct", "enum", "impl", "use", "const", "test", "true", "false", "requires", "ensures", "mut", "move", "as", "all", "any", "old"] {
             add(w, 14, "", String::new());
         }
         for (w, t) in [("print", "print(texto)"), ("eprint", "eprint(texto)"), ("write", "write(texto)"), ("panic", "panic(texto)"), ("assert", "assert(condición)")] {

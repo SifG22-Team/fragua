@@ -2,7 +2,7 @@
   "name": "fragua",
   "displayName": "Fragua",
   "description": "%description%",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "sifg22",
   "private": true,
   "license": "MIT OR Apache-2.0",

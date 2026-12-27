@@ -12,6 +12,8 @@
         { "match": "\\b(fn)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)", "captures": { "1": { "name": "keyword.declaration.fragua" }, "2": { "name": "entity.name.function.fragua" } } },
         { "match": "\\b(struct|enum|impl)\\b", "name": "keyword.declaration.fragua" },
         { "match": "\\b(requires|ensures)\\b", "name": "keyword.control.contract.fragua" },
+        { "match": "\\b(all|any)\\b(?=\\s+[\\w(][\\w\\s,()]*?\\bin\\b)", "name": "keyword.control.contract.fragua" },
+        { "match": "\\bold\\b(?=\\()", "name": "keyword.control.contract.fragua" },
         { "match": "\\b(if|else|match|while|loop|for|in|return|break|continue)\\b", "name": "keyword.control.fragua" },
         { "match": "\\b(fn|let|var|const|test|use|extern)\\b", "name": "keyword.declaration.fragua" },
         { "match": "\\b(mut|move|as)\\b|\\b(par|once)(?=\\s+fn\\b)", "name": "keyword.other.fragua" },

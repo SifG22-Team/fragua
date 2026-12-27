@@ -1,0 +1,20 @@
+// Producto escalar: cada valor cabe en un byte, así que la suma no puede desbordar.
+fn dot(a: [int], b: [int]) -> int
+    requires a.len() == b.len() && a.len() <= 1000000
+    requires all x in a { x >= 0 && x < 256 }
+    requires all x in b { x >= 0 && x < 256 }
+    ensures result >= 0 && result <= 65025 * a.len()
+{
+    var s = 0
+    for i in 0..a.len() { s += a[i] * b[i] }
+    s
+}
+fn main() {
+    let n = 100000
+    var a = [0; n]
+    var b = [0; n]
+    for i in 0..n { a[i] = i % 100; b[i] = i % 77 }
+    var t = 0
+    for k in 0..5000 { a[k] = k % 90; t += dot(a, b) }
+    print(t)
+}

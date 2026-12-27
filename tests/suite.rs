@@ -133,7 +133,7 @@ fn mal() {
 }
 
 /// Con `--prove` no se comprueba lo demostrado: todo tiene que dar lo mismo, y lo que debe pararse
-/// se tiene que seguir parando igual.
+/// se tiene que seguir parando igual. Se vigila la memoria: aquí ya no la protege cada posición.
 #[test]
 fn sin_comprobar_lo_demostrado() {
     let mut v = files("bien");
@@ -142,7 +142,7 @@ fn sin_comprobar_lo_demostrado() {
     parallel(v, |p| {
         let want = first(&p.into());
         let Some(want) = want.strip_prefix("// falla: ") else {
-            return match fragua(&["test", "--prove", p]) {
+            return match fragua(&["test", "--prove", "--debug-memory", p]) {
                 (true, _) => Ok(()),
                 (false, o) => Err(o),
             };
@@ -259,6 +259,13 @@ fn editor() {
     assert!(e.ask("hover", &uri, 2, 5).contains("ensures result == n + n"));
     assert!(e.ask("inlayHint", &uri, 0, 0).contains(": List<int>"));
     assert!(e.ask("documentSymbol", &uri, 0, 0).contains("\"doble\""));
+    // Lo que un struct cumple siempre se ve en él, y no como si fuera un método.
+    e.text(&uri, "struct Hora {\n    h: int,\n    m: int\n}\n    requires h < 24\nfn main() {\n    let a = Hora { h: 1, m: 2 }\n    print(a.m)\n}\n");
+    assert!(e.ask("hover", &uri, 0, 8).contains("requires h < 24"));
+    let r = e.ask("completion", &uri, 7, 12);
+    assert!(r.contains("\"h\"") && !r.contains("requires"), "{r}");
+    let r = e.ask("documentSymbol", &uri, 0, 0);
+    assert!(r.contains("\"Hora\"") && !r.contains("requires"), "{r}");
     // Con el programa a medio escribir.
     let r = e.text(&uri, &good.replace("print(\"{v.len()} {s}\")", "print(\"a\", v."));
     assert!(r.contains("\"severity\":1"), "{r}");
@@ -321,6 +328,18 @@ fn objetivo() {
     let [free, fns, broken, proved, checks, shown] = *total.lock().unwrap();
     println!("{free} de {fns} funciones y {broken} con ejemplo · {proved} de {checks} comprobaciones y {shown} con ejemplo");
     assert!(free >= 19 && free + broken >= 27, "{free} de {fns} funciones, {broken} con ejemplo, {proved} de {checks} comprobaciones");
+}
+
+/// Los programas de `bench/demostrado` llevan escrito lo que piden, y con eso nada los para.
+#[test]
+fn anotados() {
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bench/demostrado");
+    let v: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "fra")).collect();
+    assert!(v.len() >= 3);
+    parallel(v, |p| {
+        let (ok, out) = fragua(&["prove", "--all", p]);
+        if ok && !out.contains("podría pararse") && !out.contains("se para ") { Ok(()) } else { Err(out) }
+    });
 }
 
 /// Sin mentir: de lo que se para de verdad jamás se dice que nada lo para. Aquí el fallo se esconde

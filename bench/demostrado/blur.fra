@@ -1,0 +1,12 @@
+// Suaviza una fila de grises: cada punto, la media con sus vecinos.
+fn blur(a: [i32], mut out: [i32]) requires a.len() == out.len() && all x in a { x >= 0 && x <= 255 } {
+    for i in 1..a.len() - 1 { out[i] = (a[i - 1] + 2 * a[i] + a[i + 1]) / 4 }
+}
+fn main() {
+    let n = 100000
+    var p: List<i32> = [0; n]
+    var q: List<i32> = [0; n]
+    for i in 0..n { p[i] = (i % 251) as i32 }
+    for k in 0..5000 { p[k] = (k % 200) as i32; blur(p, mut q) }
+    print(q[500], q[7000])
+}

@@ -375,7 +375,6 @@ enum Lp<'a> {
     /// Variable, lista, longitud, tipo, si cambia los elementos y si es un texto.
     Each(u32, u32, Poly, Ty, bool, bool, &'a X),
 }
-#[derive(Debug)]
 enum Cand {
     Rel(F),
     /// a·f(args) + b == c
