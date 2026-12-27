@@ -1,61 +1,37 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/portada-en-dark.svg">
-    <img alt="Fragua. It proves on its own what cannot fail, and shows you what breaks the rest." src="docs/img/portada-en-light.svg" width="100%">
-  </picture>
-</p>
+<div align="center">
 
-<p align="center">
-  <a href="#what-it-does"><b>What it does</b></a> &nbsp;·&nbsp;
-  <a href="#get-started"><b>Get started</b></a> &nbsp;·&nbsp;
-  <a href="#the-goal">The goal</a> &nbsp;·&nbsp;
-  <a href="docs/guia.md">Guide (Spanish)</a> &nbsp;·&nbsp;
-  <a href="docs/metodo.md">How it proves (Spanish)</a> &nbsp;·&nbsp;
-  <a href="ejemplos">Examples</a> &nbsp;·&nbsp;
-  <a href="README.md">Español</a>
-</p>
+<img src="docs/img/fragua.svg" width="88" alt="">
 
-**Fragua is a compiled programming language that tries to prove on its own that your program cannot fail.** When it succeeds, that
-holds for every possible value. When it finds a bug, it shows the values that cause it. When it cannot tell, it says so.
+# Fragua
 
-You write the program; it looks for the proofs. It is memory-safe without a garbage collector and
-[performs similarly to Rust](#speed).
+**A programming language that looks on its own<br>for the proof that your program cannot fail.**
 
-> **Version 0.4, experimental.** Good for learning it, trying it out and writing small programs. The language may change, and we do
-> not recommend it yet for anything critical.
+[Download](../../releases/latest) &nbsp;·&nbsp; [Español](README.md)
 
-## What it does
+</div>
 
-### 1. It finds what breaks
+A program can pass every test and fail tomorrow, with a value nobody tried. Fragua compiles your program and also tries to prove that
+**no** value makes it fail. If there is a bug, it shows the values that cause it. If it cannot tell, it says so.
 
-The average price of a shopping cart. Can you see the bug?
+You write no proofs.
 
-```
-struct Cart { prices: List<int> }
-
-fn average(c: Cart) -> int {
-    var total = 0
-    for p in c.prices { total += p }
-    total / c.prices.len()
-}
+```rust
+fn last(l: [int]) -> int { l[l.len() - 1] }
 ```
 
-```
-$ fragua prove --all cart.fra
-  stops   average
-            with c = Cart { prices: [] }: division by zero
-            at cart.fra:6:11
-            not proved at line 5
+```console
+$ fragua prove --all last.fra
+  stops   last
+            with l = []: index -1 out of bounds, length is 0
 ```
 
-With an empty cart it divides by zero. That is not a suspicion: Fragua has run it with that value and it stopped. It also says what
-it cannot be sure of, that the sum in line 5 always fits in an integer. And it is right: with huge prices it does not.
+> **Version 0.4, experimental.** Good for learning it, trying it out and writing small programs. Do not use it yet for anything critical.
 
-### 2. It proves what cannot break, and finds out why
+## What it can prove
 
-A list of songs that starts again when it reaches the end:
+**That nothing stops your program.** This list of songs starts again when it reaches the end:
 
-```
+```rust
 struct Playlist { songs: List<String>, now: int }
 
 impl Playlist {
@@ -70,7 +46,7 @@ fn main() {
 }
 ```
 
-```
+```console
 $ fragua prove --all playlist.fra
   always holds    Playlist: now >= 0 · now < songs.len()
   cannot stop   next  (with what this program creates)
@@ -78,22 +54,12 @@ $ fragua prove --all playlist.fra
   cannot stop   main  (with what this program creates)
 ```
 
-Nobody told it that `now` always falls inside the list: it found that out and proved it. That is how it knows that `title` never asks
-for a song that is not there and that `next` never divides by zero. Add a `p.songs.clear()` later and it is no longer true, so it
-tells you:
+It found the first line by itself: `now` always falls inside the list. So `title` never asks for a song that is not there, and `next`
+never divides by zero. If one day you add `p.songs.clear()`, that is no longer true and it warns you.
 
-```
-  stops   next
-            with self = Playlist { songs: [], now: 0 }: division by zero
-            at playlist.fra:4:51
-```
+**That it does what you promise.** `ensures` is what a function guarantees. Here, that the list ends up sorted and loses nothing:
 
-### 3. It checks that you keep your promises
-
-`ensures` is what a function guarantees. This one promises that the list ends up sorted and with the same items, none lost or
-repeated:
-
-```
+```rust
 fn sort_it(mut l: List<int>)
     ensures l.is_sorted() && same_items(l, old(l))
 {
@@ -107,101 +73,92 @@ fn sort_it(mut l: List<int>)
 }
 ```
 
-```
+```console
 $ fragua prove sort.fra
   proved    sort_it
 ```
 
-Proved for every list, and nobody had to explain why the two loops work. Write `<` instead of `>` by mistake and it answers with a list
-that breaks it: `[1, 0]`. [The whole example](ejemplos/demostrado/ordenar.fra).
+It holds for every list, and nobody explained why the loops work. With `<` instead of `>`, it answers with a list that breaks it: `[1, 0]`.
 
-<sub>The outputs are real, shortened: the final summary and some lines that do not matter here are missing.</sub>
-
-| Answer | What it means |
-|:--|:--|
-| **cannot stop** | No allowed value causes an overflow, a division by zero, a missing position or a `panic`, here or in what it calls |
-| **stops** | A real bug: it was run with those values and it stopped |
-| **could stop** | It does not know, and shows the lines left to cover |
-
-"With what this program creates" means that it relies on something it found out: it holds for your program as it is, not for any value
-someone could write.
-
-What is not proven is still checked while the program runs: it stops with a message instead of carrying on with wrong data.
+There are three possible answers: **cannot stop**, proven for every value; **stops**, with an example that was really run; and **could
+stop**, it does not know. What is left unproven is checked while the program runs, so it stops with a message instead of carrying on with
+wrong data.
 
 ## Get started
 
-1. Download the package for your system from [Releases](../../releases), unpack it and add the folder to your PATH.
-   Windows and Linux, x64 and ARM64. There is no Mac version yet.
-2. Install `clang` 18 or later, which Fragua uses to create the executables, and open a new terminal.
-   Windows: `winget install MartinStorsjo.LLVM-MinGW.UCRT`. Ubuntu: `sudo apt install clang lld`.
-3. `fragua new hello`, then `fragua run hello`.
+1. Download Fragua from [Releases](../../releases), unpack it and add the folder to your PATH. Windows and Linux, x64 and ARM64.
+2. Install `clang` 18 or later, which creates the executables, and open a new terminal:
+   ```
+   winget install MartinStorsjo.LLVM-MinGW.UCRT     # Windows
+   sudo apt install clang lld                       # Ubuntu
+   ```
+3. Create your first program:
+   ```
+   fragua new hello
+   fragua run hello
+   ```
 
-The keywords and the library are in English; the guide and the examples are in Spanish. Error messages come in both:
-`FRAGUA_LANG=en` forces English. The extension for VS Code and Cursor is `fragua.vsix`, also in Releases.
+`fragua prove` proves what your functions promise; with `--all`, also that nothing stops them. `fragua build --prove` leaves the checks that
+are already proven out of the executable.
 
-## The goal
+The keywords and the library are in English; the [guide](docs/guia.md) and the [examples](ejemplos) are in Spanish. Error messages come in
+both, and `FRAGUA_LANG=en` forces English. For VS Code and Cursor, install `fragua.vsix`, also in Releases.
 
-> **Proving a program should cost the same as compiling it.**
+## The language
 
-Tests find bugs, but only in the cases someone thought of. A proof covers **every** case, and it is expensive: for the seL4 kernel,
-7,500 lines of C took about [200,000 lines of handwritten proof](https://trustworthy.systems/projects/OLD/l4.verified/numbers). We
-believe the compiler can do a useful part of that work without asking for anything.
+- **Memory-safe without a garbage collector**, and without lifetime annotations (`'a`): it infers them.
+- **Honest numbers.** A sum that does not fit stops the program, in optimised builds too.
+- **Threads without surprises.** If two of them could change the same thing, it does not compile.
+- **What you need is included:** text, files, maps, networking, JSON and, on Windows, windows. And any C library.
+- **Tests with any value.** `test "…"(l: List<int>)` gets thousands of made-up lists and shrinks the first one that fails.
 
-We measure how far we are on the 17 programs in [ejemplos/](ejemplos) and [bench/](bench), as they are, with no helpful annotations:
+## How far it gets
 
-| | Version 0.3 | **Version 0.4** | Goal |
+> **The goal: proving a program should cost the same as compiling it.**
+
+On the 17 programs in [ejemplos](ejemplos) and [bench](bench), with nothing written to help:
+
+| | 0.3 | **0.4** | Goal |
 |:--|:--|:--|:--|
-| **Proofs you have to write** | none | **none** | none |
-| **Functions proven** | 12 | **18** | |
-| **Functions it has an answer for**, even if it is a bug | 27 of 41 | **29 of 41** | 41 of 41 |
-| **Checks covered**, one by one | 124 of 167 (74 %) | **134 of 167** (80 %) | 167 of 167 |
-| **Time to prove**, if compiling takes 1 | about 4 | **about 4** | 1 |
+| Functions proven | 12 | **18** | |
+| Functions it has an answer for, even if it is a bug | 27 of 41 | **29 of 41** | 41 of 41 |
+| Checks covered, one by one | 74 % | **80 %** | 100 % |
+| Time to prove, if compiling takes 1 | about 4 | **about 4** | 1 |
 
-The 29 answers are 18 functions proven, 7 that take and read nothing and were checked by running them in full, and 4 with a bug and
-the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from any program.
-Repeat them with `python bench/meta.py`.
+We wrote those programs: they show how it advances, not how it will do on yours.
 
-No program can decide this for all possible programs, so "I don't know" will always exist. The aim is to make it rare in the programs
-people really write.
+**It performs similarly to Rust** on our ten benchmarks. It falls furthest behind in loops over lists of numbers, because it checks every
+sum and every position. If it proves that they cannot fail, `--prove` removes those checks:
 
-## Speed
+| Milliseconds | Fragua | Fragua with `--prove` | Rust |
+|:--|--:|--:|--:|
+| Multiply and add two lists | 591 | **86** | 91 |
+| Smooth a row of greys | 514 | **65** | 90 |
 
-Fragua produces native code with LLVM, like Rust, and performs similarly. Geometric mean of ten benchmarks on Linux: if Fragua
-takes 1, Rust takes 1.29 on ARM64 and 1.33 on x86-64. **That favours Fragua more than it should:** two benchmarks inflate it for
-reasons unrelated to the language. Without them Rust takes 1.08 and 1.02, nearly a tie, and it wins some. The full table is in the
-[Spanish README](README.md#velocidad). These figures are from 0.3.
-
-**What is proven runs faster.** `fragua build --prove` leaves out the overflow, position and division checks that it proves, and
-only those:
-
-| Milliseconds | Fragua | Fragua with `--prove` | Rust | Rust, checking sums |
-|:--|--:|--:|--:|--:|
-| dot (multiply and add two lists) | 591 | **86** | 91 | 268 |
-| blur (smooth a row of greys) | 514 | **65** | 90 | 530 |
-
-<sub>Windows ARM64, best of 15 alternating runs, 27 December 2026. The Rust versions are written the same way, with indexes; others
-might be faster. Repeat with `python bench/demostrado/medir.py`.</sub>
-
-It does not always help: on the ten benchmarks above, which say nothing about their data, it makes no measurable difference. These
-two state the range of their numbers in a `requires`, and that is enough.
+In other programs you hardly notice it. Every measurement, with its caveats, is in
+[Figures (Spanish)](docs/cifras.md).
 
 ## What it does not guarantee
 
-- **That the compiler has no bugs.** It is heavily tested, not proven. A bug in the prover could accept a false promise, but it
-  cannot break memory, because those checks stay in the program. With `--prove` you trust the prover for that too.
+- **That the compiler itself has no bugs.** It is heavily tested, not proven. A bug in the prover could accept a false promise; with
+  `--prove`, it could also affect memory.
 - **That a program ends**, or that it does not run out of memory or stack.
-- **What C functions do**, if you call them.
-- **That the program does what you meant.** Only what is written is proven.
+- **What the C functions you use do.**
+- **That it does what you meant.** Only what is written is proven.
+
+Traits, packages, `https` servers, windows outside Windows and a Mac version are still missing.
 
 ## Related work
 
-Others go much further in what they prove. [Rattle](https://github.com/anthropics/rattle), by Anthropic, can
-prove any property, and in exchange someone, a person or an AI, writes most proofs.
-[SPARK](https://docs.adacore.com/spark2014-docs/html/ug/en/source/silver_level.html) has long proven the absence of run-time errors
-in critical software; its loops may need invariants written by hand. Fragua proves simpler properties and asks for nothing.
+Others go much further: [Rattle](https://github.com/anthropics/rattle), by Anthropic, can prove any property, and
+[SPARK](https://docs.adacore.com/spark2014-docs/html/ug/en/source/silver_level.html) has long been used in critical software. In exchange, they
+usually ask someone to write part of the proof. Fragua proves simpler things and asks for nothing.
 
 ## Licence and contact
 
-[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option. What you compile with Fragua is yours. Questions and bugs:
-**[support@sifg.net](mailto:support@sifg.net)**. The most useful thing you can send us is a program that Fragua accepts and that
-breaks memory, or a function it claims to have proven and is false.
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option. What you compile with Fragua is yours.
+
+The most useful thing you can send us is a program that Fragua accepts and that breaks memory, or a function it claims to have proven and is
+false: **[support@sifg.net](mailto:support@sifg.net)**.
+
+<sub>A project by [SifG22](https://www.sifg.net).</sub>
