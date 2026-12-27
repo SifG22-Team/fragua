@@ -31,6 +31,9 @@ fn no_seen(s: Seen) -> int { 10 / (s.b - s.a) }
 fn peek(mut s: Seen) { s.a = s.b; s.b = no_seen(s) + s.b + 1 }
 struct Threads { n: int }
 fn no_threads(t: Threads) -> int { 10 / t.n }
+// Que aquí siempre haya precios es casualidad: el aviso de la lista vacía no se puede perder.
+struct Cart { prices: List<int> }
+fn no_empty(c: Cart) -> int { 100 / c.prices.len() }
 // De lo que nadie crea no se sabe nada.
 struct Never { n: int }
 fn no_never(x: Never) -> int { 10 / x.n }
@@ -55,6 +58,7 @@ fn main() {
     if args().len() > 5 { peek(mut s) }
     var (t, u) = (Threads { n: 1 }, Threads { n: 1 })
     both(|| { t.n = 0 }, || { u.n = 3 })
+    print(no_empty(Cart { prices: [3, 5] }))
     print(a.n, b.len(), c.n, Z.k, f.i, l.len(), o.k, p.keys.len(), s.b, t.n + u.n)
 }
 test "con cero" { assert(Tested { n: 0 }.n == 0) }

@@ -51,7 +51,9 @@ pub fn discover(f: &Front, path: &Path, read: &dyn Fn(&Path) -> Option<String>) 
 }
 
 /// Lo que merece la pena suponer de cada struct: cómo se comparan sus números entre sí, con los
-/// tamaños de sus listas y textos, y con los números que el programa pone a su lado.
+/// tamaños de sus listas y textos, y con los números que el programa pone a su lado. Que una lista nunca
+/// está vacía no se propone: casi siempre es casualidad de los datos de muestra, y taparía el aviso de
+/// qué pasa cuando lo está.
 fn candidates(f: &Front) -> Vec<Guess> {
     let cx = &f.prog.cx;
     let mine = |file: u16| f.src.names.get(file as usize).is_some_and(|n| !n.starts_with("std/"));
@@ -94,14 +96,12 @@ fn candidates(f: &Front) -> Vec<Guess> {
             }
         }
         for (i, (l, nums)) in lists.iter().enumerate().take(4) {
-            v.push(format!("{l}.len() > 0"));
             v.extend(lists.iter().skip(i + 1).take(3).map(|m| format!("{l}.len() == {}.len()", m.0)));
             if *nums {
                 v.push(format!("all x in {l} {{ x >= 0 }}"));
                 v.extend(lists.iter().filter(|m| m.0 != *l).take(2).map(|m| format!("all x in {l} {{ x < {}.len() }}", m.0)));
             }
         }
-        v.extend(texts.iter().take(3).map(|t| format!("{t}.len() > 0")));
         v.truncate(48);
         out.push((d.name, v));
     }

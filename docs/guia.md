@@ -296,7 +296,8 @@ pudiera escribir. Si añades una línea que crea un `Parser` de otra manera, pue
 volver a pasar `prove` lo verás. Si quieres que se cumpla siempre, escribe el `requires`.
 
 Propone comparar números entre sí, con el tamaño de las listas y los textos, y con las cifras que aparecen
-a su lado en el programa. `--prove` también aprovecha lo que descubre. El editor no, porque tardaría en cada tecla.
+a su lado en el programa. No supone que una lista nunca está vacía, aunque en tu programa no lo esté: así te sigue
+avisando de lo que pasaría. `--prove` también aprovecha lo que descubre. El editor no, porque tardaría en cada tecla.
 
 ### Quitar lo que sobra
 

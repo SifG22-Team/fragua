@@ -237,15 +237,20 @@ fn run(exe: &Path, index: usize, from: usize, cases: Option<(&[Vec<i64>], bool)>
     let _ = std::fs::remove_file(&file);
     let o = o.ok()?;
     // 75: se quedó sin la memoria que se le deja; no es un fallo de la función.
-    let mut r = Run { failed: !o.status.success() && o.status.code() != Some(75), ..Run::default() };
-    for l in String::from_utf8_lossy(&o.stderr).lines() {
+    let r = Run { failed: !o.status.success() && o.status.code() != Some(75), ..Run::default() };
+    Some(told(r, &String::from_utf8_lossy(&o.stderr)))
+}
+/// Lo que cuenta el programa mientras se prueba (ver `probe_dump` en rt.c).
+fn told(mut r: Run, text: &str) -> Run {
+    for l in text.lines() {
         let Some(m) = l.strip_prefix('\u{1}') else {
             if !l.trim().is_empty() {
                 r.lines.push(l.trim().to_string());
             }
             continue;
         };
-        let (k, v) = m.split_at(1);
+        // El aviso de que se acaba el tiempo puede cortar otro por la mitad.
+        let Some((k, v)) = m.split_at_checked(1) else { continue };
         let n = v.trim().parse().unwrap_or(0);
         match k {
             "=" => r.values.push(v.to_string()),
@@ -256,7 +261,7 @@ fn run(exe: &Path, index: usize, from: usize, cases: Option<(&[Vec<i64>], bool)>
             _ => (r.slow, r.count) = (k == "s", n),
         }
     }
-    Some(r)
+    r
 }
 
 /// Ejecuta entera la función sin parámetros `index`. None si no acaba a tiempo.
@@ -401,4 +406,15 @@ pub fn search(exe: &Path, index: usize, broken: bool) -> Option<Found> {
     let at = last.lines.iter().rev().find_map(|l| l.strip_prefix("en ").or(l.strip_prefix("at "))).unwrap_or("").to_string();
     let why = last.lines.iter().find_map(|l| l.strip_prefix("error: ")).unwrap_or("").to_string();
     Some(Found::Broken { values: last.values.join(", "), why, at, ensures: last.ensures })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// El programa puede acabar con un aviso a medias.
+    #[test]
+    fn cut_short() {
+        let r = told(Run::default(), "algo\n\u{1}\n\u{1}k 7\n\u{1}s 3\n\u{1}");
+        assert!(r.seen == 7 && r.count == 3 && r.slow && r.lines == ["algo"]);
+    }
 }

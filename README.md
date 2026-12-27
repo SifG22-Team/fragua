@@ -6,8 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="#la-meta"><b>La meta</b></a> &nbsp;·&nbsp;
+  <a href="#qué-hace"><b>Qué hace</b></a> &nbsp;·&nbsp;
   <a href="#empezar"><b>Empezar</b></a> &nbsp;·&nbsp;
+  <a href="#la-meta">La meta</a> &nbsp;·&nbsp;
   <a href="docs/guia.md">Guía</a> &nbsp;·&nbsp;
   <a href="docs/metodo.md">Cómo demuestra</a> &nbsp;·&nbsp;
   <a href="ejemplos">Ejemplos</a> &nbsp;·&nbsp;
@@ -15,72 +16,21 @@
   <a href="README.en.md">English</a>
 </p>
 
-**Fragua es un lenguaje de programación compilado, con memoria segura y sin recolector de basura, que intenta demostrar por
-su cuenta que tu programa no puede fallar.** Cuando lo consigue, queda demostrado para todos los valores posibles. Cuando
-encuentra un fallo, enseña con qué valores ocurre. Y cuando no llega, lo dice.
+**Fragua es un lenguaje de programación compilado que intenta demostrar por su cuenta que tu programa no puede fallar.** Cuando
+lo consigue, vale para todos los valores posibles. Cuando encuentra un fallo, enseña con qué valores ocurre. Y cuando no llega, lo
+dice.
 
-> **Estado:** versión 0.4, experimental. Sirve para aprenderla, probarla y hacer programas pequeños. El lenguaje puede
-> cambiar y no recomendamos usarla todavía en nada crítico.
+Tú escribes el programa; las demostraciones las busca ella. Tiene memoria segura sin recolector de basura y un
+[rendimiento parecido al de Rust](#velocidad).
 
-## La meta
+> **Versión 0.4, experimental.** Sirve para aprenderla, probarla y hacer programas pequeños. El lenguaje puede cambiar y no
+> recomendamos usarla todavía en nada crítico.
 
-> **Que demostrar un programa cueste lo mismo que compilarlo.**
+## Qué hace
 
-### Por qué
+### 1. Encuentra lo que falla
 
-Casi todo el software se comprueba con pruebas: se ejecuta con unos cuantos valores y se mira si el resultado es el esperado.
-Las pruebas encuentran errores, pero no pueden asegurar que no quede ninguno, porque solo cubren los casos que a alguien se le
-ocurrieron.
-
-Demostrar es distinto: es razonar sobre el programa, como en matemáticas, hasta asegurar algo para **todos** los casos. Se
-hace desde hace décadas y funciona, pero sale muy caro. Un ejemplo conocido es seL4, el núcleo de un sistema operativo: para
-demostrar 7.500 líneas de C se escribieron a mano unas
-[200.000 líneas de demostración](https://trustworthy.systems/projects/OLD/l4.verified/numbers). Por eso se reserva para software muy concreto.
-
-Creemos que una parte útil de ese trabajo puede hacerla el compilador, y que lo que falta para que se use a diario es que no
-cueste nada pedirlo. Eso es lo que Fragua persigue.
-
-### Cómo sabremos si hemos llegado
-
-Una meta que no se mide no compromete a nada, así que la dividimos en cuatro partes. «Hoy» es la versión 0.4, en los 17
-programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están:
-
-| | Meta | Hoy |
-|:--|:--|:--|
-| **Trabajo de la persona:** demostraciones que hay que escribir | ninguna | ninguna |
-| **Alcance:** funciones sobre las que da una respuesta | 41 de 41 | **29 de 41** |
-| **Detalle:** comprobaciones cubiertas, una a una | 167 de 167 | **134 de 167** (80 %) |
-| **Tiempo:** cuánto tarda en demostrar, si compilar tarda 1 | 1 | alrededor de **4** |
-
-Las 29 respuestas son de tres clases: **18** funciones demostradas, **7** que no reciben ni leen nada y se han comprobado
-ejecutándolas enteras, y **4** con un fallo y los valores que lo provocan. En las otras 12, Fragua dice que no lo sabe.
-
-En la 0.3 las demostradas eran 12. La diferencia está sobre todo en la [calculadora](ejemplos/calculadora.fra): antes demostraba 1
-función de 7 y ahora las 7, sin haber cambiado el programa. Fragua descubre sola que la posición por la que va leyendo nunca cae
-fuera del texto ni en mitad de una letra. Eso vale para lo que ese programa puede hacer, y la respuesta lo dice.
-
-Ese 4 es una suma y esconde dos casos muy distintos. Los programas que cierra del todo, como `matrix` o `nbody`, los demuestra en unas 10
-veces menos de lo que tarda en compilarlos. Lo que pesa es buscar fallos cuando no encuentra la demostración, así que mejorar el
-alcance mejora también el tiempo.
-
-Esos programas los hemos escrito nosotros: las cifras muestran cómo avanza Fragua, no cómo se comportará con cualquier
-programa. Se repiten con `python bench/meta.py`, y una prueba automática impide que las respuestas bajen de una versión a otra.
-
-### Lo que la meta no dice
-
-Ningún programa puede decidir, para todos los programas posibles, si fallan o no: es un límite matemático conocido desde
-Turing. La respuesta «no lo sé» existirá siempre. Lo que buscamos es que sea rara en los programas que se escriben de verdad.
-
-### El camino
-
-1. **Afirmaciones sobre todos los elementos.** *Hecho en la 0.4:* demuestra que un algoritmo ordena, y no solo que no se detiene.
-2. **Demostrado y, por eso, más rápido.** *Hecho en la 0.4,* con `--prove`: las comprobaciones demostradas no van en el programa.
-3. **Cerrar el hueco.** *Empezado en la 0.4:* descubre por su cuenta lo que un `struct` cumple siempre. Faltan 33 comprobaciones de 167, y el tiempo.
-4. **Fragua demostrada con Fragua.** Empezando por su propia biblioteca.
-
-## Un ejemplo
-
-Esta función calcula el precio medio de un carrito de la compra. No lleva ninguna anotación:
+El precio medio de un carrito de la compra. ¿Ves el fallo?
 
 ```
 struct Cart { prices: List<int> }
@@ -100,9 +50,78 @@ $ fragua prove --all carrito.fra
               sin demostrar en la línea 5
 ```
 
-Dice dos cosas. La primera, que con un carrito vacío la función divide entre cero, en la línea 6: no es una sospecha, porque la
-ha ejecutado con ese valor. La segunda, que no puede asegurar que la suma de la línea 5 quepa siempre en un entero. Es cierto:
-con precios lo bastante grandes, no cabe. *(Hemos quitado de la salida la línea de `main` y el resumen.)*
+Con el carrito vacío, divide entre cero. No es una sospecha: la ha ejecutado con ese valor y se ha parado. También dice lo que no
+puede asegurar, que la suma de la línea 5 quepa siempre en un entero. Y es cierto: con precios enormes, no cabe.
+
+### 2. Demuestra lo que no puede fallar, y descubre por qué
+
+Una lista de canciones que vuelve a empezar al llegar al final:
+
+```
+struct Playlist { songs: List<String>, now: int }
+
+impl Playlist {
+    fn next(mut self) { self.now = (self.now + 1) % self.songs.len() }
+    fn title(self) -> str { self.songs[self.now] }
+}
+
+fn main() {
+    var p = Playlist { songs: ["Uno", "Dos", "Tres"], now: 0 }
+    p.next()
+    print(p.title())
+}
+```
+
+```
+$ fragua prove --all lista.fra
+  siempre cumple  Playlist: now >= 0 · now < songs.len()
+  nada la para    next  (con lo que crea este programa)
+  nada la para    title  (con lo que crea este programa)
+  nada la para    main  (con lo que crea este programa)
+```
+
+Nadie le ha dicho que `now` cae siempre dentro de la lista: lo ha descubierto y demostrado. Por eso sabe que `title` nunca pide
+una canción que no existe y que `next` nunca divide entre cero. Si más adelante añades un `p.songs.clear()`, deja de ser verdad y
+te lo dice:
+
+```
+  se para   next
+              con self = Playlist { songs: [], now: 0 }: división entre cero
+              en lista.fra:4:51
+```
+
+### 3. Comprueba que hace lo que prometes
+
+`ensures` es lo que una función garantiza. Esta promete que la lista acaba ordenada y con lo mismo que tenía, sin perder ni repetir
+nada:
+
+```
+fn sort_it(mut l: List<int>)
+    ensures l.is_sorted() && same_items(l, old(l))
+{
+    for i in 1..l.len() {
+        var j = i
+        while j > 0 && l[j - 1] > l[j] {
+            l.swap(j - 1, j)
+            j -= 1
+        }
+    }
+}
+```
+
+```
+$ fragua prove ordenar.fra
+  demostrado   sort_it
+```
+
+Demostrado para cualquier lista, y sin explicarle por qué funcionan los dos bucles. Si te equivocas y escribes `<` en vez de `>`:
+
+```
+  FALSO        sort_it
+                 falla con l = [1, 0]: la función no cumple lo que promete (ensures)
+```
+
+<sub>Las salidas son reales, recortadas: faltan el resumen final y algunas líneas que no vienen al caso.</sub>
 
 ### Qué significa cada respuesta
 
@@ -112,10 +131,103 @@ con precios lo bastante grandes, no cabe. *(Hemos quitado de la salida la línea
 | **se para** | Hay un fallo real: se ha ejecutado con esos valores y se ha detenido |
 | **podría pararse** | No lo sabe. Indica qué líneas quedan por cubrir |
 
-Lo que no se demuestra no se ignora: se comprueba mientras el programa funciona y, si falla, el programa se detiene con un
-mensaje en vez de seguir con un dato erróneo.
+«Con lo que crea este programa» quiere decir que se apoya en algo descubierto: vale para tu programa tal como está, no para cualquier
+valor que se pudiera escribir.
 
-### Cómo lo hace
+Lo que no se demuestra no se ignora: se comprueba mientras el programa funciona y, si falla, se detiene con un mensaje en vez de
+seguir con un dato erróneo.
+
+## Empezar
+
+**1. Descarga Fragua** para tu sistema desde [Releases](../../releases), descomprímela y añade la carpeta al PATH.
+
+| Tu equipo | Archivo |
+|:--|:--|
+| Windows con Intel o AMD | `fragua-windows-x64.zip` |
+| Windows con Snapdragon (ARM64) | `fragua-windows-arm64.zip` |
+| Linux x64 | `fragua-linux-x64.tar.gz` |
+| Linux ARM64 | `fragua-linux-arm64.tar.gz` |
+
+Todavía no hay versión para Mac.
+
+**2. Instala `clang`** (versión 18 o posterior). Fragua traduce tu programa y `clang` crea el ejecutable:
+
+```
+winget install MartinStorsjo.LLVM-MinGW.UCRT     # Windows
+sudo apt install clang lld                       # Ubuntu
+```
+
+Después, abre una terminal nueva para que lo encuentre.
+
+**3. Crea tu primer programa y ejecútalo:**
+
+```
+fragua new hola
+fragua run hola
+```
+
+| Orden | Para qué |
+|:--|:--|
+| `fragua run programa.fra` | compilar y ejecutar |
+| `fragua build programa.fra` | crear el ejecutable |
+| `fragua test programa.fra` | pasar las pruebas |
+| `fragua prove programa.fra` | demostrar lo que prometen tus funciones |
+| `fragua prove --all programa.fra` | mirar, además, si algo puede detener cada función |
+| `fragua build --prove programa.fra` | crear el ejecutable sin las comprobaciones que ya están demostradas |
+
+**En tu editor.** La extensión para VS Code, Brasa Code y Cursor marca los errores mientras escribes, completa, y encima de
+cada promesa indica si está demostrada. Descarga `fragua.vsix` de [Releases](../../releases) e instálala:
+
+```
+code   --install-extension fragua.vsix      # VS Code
+bscode --install-extension fragua.vsix      # Brasa Code
+```
+
+Si no encuentra Fragua, indícale dónde está en el ajuste `fragua.ruta`. No ejecuta tu código hasta que se lo pides. Para otros
+editores, mira la [guía](docs/guia.md#en-tu-editor).
+
+## La meta
+
+> **Que demostrar un programa cueste lo mismo que compilarlo.**
+
+Las pruebas encuentran errores, pero solo en los casos que a alguien se le ocurrieron. Demostrar cubre **todos**, y sale muy caro:
+para seL4, el núcleo de un sistema operativo, se escribieron a mano unas
+[200.000 líneas de demostración](https://trustworthy.systems/projects/OLD/l4.verified/numbers) para 7.500 líneas de C. Creemos que
+una parte útil de ese trabajo puede hacerla el compilador sin pedirte nada.
+
+Medimos cuánto falta con los 17 programas de [ejemplos/](ejemplos) y [bench/](bench), tal como están, sin anotaciones que ayuden:
+
+| | Versión 0.3 | **Versión 0.4** | Meta |
+|:--|:--|:--|:--|
+| **Demostraciones que tienes que escribir** | ninguna | **ninguna** | ninguna |
+| **Funciones demostradas** | 12 | **18** | |
+| **Funciones con respuesta**, aunque sea un fallo | 27 de 41 | **29 de 41** | 41 de 41 |
+| **Comprobaciones cubiertas**, una a una | 124 de 167 (74 %) | **134 de 167** (80 %) | 167 de 167 |
+| **Tiempo de demostrar**, si compilar tarda 1 | unas 4 | **unas 4** | 1 |
+
+<details>
+<summary><b>Cómo leer estas cifras, y qué falta</b></summary>
+
+- **Las 29 respuestas** son 18 funciones demostradas, 7 que no reciben ni leen nada y se han comprobado ejecutándolas enteras, y 4 con
+  un fallo y los valores que lo provocan. En las otras 12, Fragua dice que no lo sabe.
+- **Lo que más ha subido** es la [calculadora](ejemplos/calculadora.fra): de 1 función demostrada de 7 a las 7, sin cambiar el programa.
+- **El tiempo esconde dos casos.** Los programas que cierra del todo, como `matrix` o `nbody`, los demuestra en unas 10 veces menos de
+  lo que tarda en compilarlos. Lo que pesa es buscar fallos cuando no encuentra la demostración.
+- **Los programas los hemos escrito nosotros:** muestran cómo avanza Fragua, no cómo se comportará con cualquier otro. Se repite con
+  `python bench/meta.py`, y una prueba automática impide que las respuestas bajen de una versión a otra.
+- **«No lo sé» existirá siempre.** Desde Turing se sabe que ningún programa puede decidirlo para todos los programas posibles. Lo que
+  buscamos es que sea raro en los que se escriben de verdad.
+
+**El camino:**
+
+1. **Afirmaciones sobre todos los elementos.** *Hecho en la 0.4:* demuestra que un algoritmo ordena, y no solo que no se detiene.
+2. **Demostrado y, por eso, más rápido.** *Hecho en la 0.4,* con `--prove`.
+3. **Cerrar el hueco.** *Empezado en la 0.4:* descubre lo que un `struct` cumple siempre. Faltan 33 comprobaciones de 167, y el tiempo.
+4. **Fragua demostrada con Fragua.** Empezando por su propia biblioteca.
+
+</details>
+
+## Cómo lo hace
 
 1. **Recorre la función con letras en vez de números** y sigue todos los caminos a la vez.
 2. **En cada sitio peligroso anota lo que tiene que cumplirse:** que el divisor no sea cero, que la posición exista, que la
@@ -129,7 +241,7 @@ cierta, qué no entiende todavía y cómo se mide.
 
 ## Promesas
 
-Además de no fallar, una función puede prometer algo sobre su resultado. `requires` es lo que pide a quien la llama y
+Una función puede prometer algo sobre su resultado. `requires` es lo que pide a quien la llama y
 `ensures`, lo que garantiza a cambio. Una forma útil de usarlo es escribir la versión clara, después la rápida, y prometer que
 dan lo mismo:
 
@@ -161,35 +273,8 @@ Para demostrarlo, Fragua ha descubierto por su cuenta que, tras `k` vueltas, `a`
 la promesa queda demostrada para todo `n`, y no solo para los valores probados. También avisa de que, a partir de 92, la cuenta
 no cabe en un entero de 64 bits: en ese caso el programa se detiene, nunca devuelve un número falso.
 
-### Sobre listas enteras
-
-Desde la 0.4, una promesa puede hablar de todos los elementos de una lista. Esta función promete que al terminar la lista está
-ordenada y que tiene lo mismo que antes, sin perder ni repetir nada:
-
-```
-fn sort_it(mut l: List<int>)
-    ensures l.is_sorted() && same_items(l, old(l))
-{
-    for i in 1..l.len() {
-        var j = i
-        while j > 0 && l[j - 1] > l[j] {
-            l.swap(j - 1, j)
-            j -= 1
-        }
-    }
-}
-```
-
-```
-$ fragua prove ordenar.fra
-  demostrado   sort_it
-```
-
-Queda demostrado para cualquier lista, y nadie ha tenido que explicar por qué funcionan los dos bucles. Si escribes `<` en vez
-de `>`, responde `FALSO` y enseña una lista con la que falla: `[1, 0]`.
-
-En [ejemplos/demostrado](ejemplos/demostrado) está entero, con una búsqueda que si dice «no está» es que no está, y un reloj que
-nunca marca las 25:
+Una promesa también puede hablar de todos los elementos de una lista (`all x in l { … }`, `any x in l { … }`), y un `struct` puede
+decir qué cumplen siempre sus campos. Este reloj nunca marca las 25:
 
 ```
 struct Clock { hour: int, minute: int }
@@ -197,8 +282,7 @@ struct Clock { hour: int, minute: int }
     requires minute >= 0 && minute < 60
 ```
 
-Muchas veces ni siquiera hace falta escribirlo: `fragua prove --all` descubre qué cumple siempre cada `struct` en tu programa, y te lo
-enseña.
+En [ejemplos/demostrado](ejemplos/demostrado) hay un programa entero con las tres cosas.
 
 ## El lenguaje
 
@@ -260,55 +344,6 @@ completo, con casillas y texto, está en [ejemplos/ventana.fra](ejemplos/ventana
 </details>
 
 La [guía](docs/guia.md) enseña el lenguaje entero, con ejemplos que se comprueban en cada versión.
-
-## Empezar
-
-**1. Descarga Fragua** para tu sistema desde [Releases](../../releases), descomprímela y añade la carpeta al PATH.
-
-| Tu equipo | Archivo |
-|:--|:--|
-| Windows con Intel o AMD | `fragua-windows-x64.zip` |
-| Windows con Snapdragon (ARM64) | `fragua-windows-arm64.zip` |
-| Linux x64 | `fragua-linux-x64.tar.gz` |
-| Linux ARM64 | `fragua-linux-arm64.tar.gz` |
-
-Todavía no hay versión para Mac.
-
-**2. Instala `clang`** (versión 18 o posterior). Fragua traduce tu programa y `clang` crea el ejecutable:
-
-```
-winget install MartinStorsjo.LLVM-MinGW.UCRT     # Windows
-sudo apt install clang lld                       # Ubuntu
-```
-
-Después, abre una terminal nueva para que lo encuentre.
-
-**3. Crea tu primer programa y ejecútalo:**
-
-```
-fragua new hola
-fragua run hola
-```
-
-| Orden | Para qué |
-|:--|:--|
-| `fragua run programa.fra` | compilar y ejecutar |
-| `fragua build programa.fra` | crear el ejecutable |
-| `fragua test programa.fra` | pasar las pruebas |
-| `fragua prove programa.fra` | demostrar lo que prometen tus funciones |
-| `fragua prove --all programa.fra` | mirar, además, si algo puede detener cada función |
-| `fragua build --prove programa.fra` | crear el ejecutable sin las comprobaciones que ya están demostradas |
-
-**En tu editor.** La extensión para VS Code, Brasa Code y Cursor marca los errores mientras escribes, completa, y encima de
-cada promesa indica si está demostrada. Descarga `fragua.vsix` de [Releases](../../releases) e instálala:
-
-```
-code   --install-extension fragua.vsix      # VS Code
-bscode --install-extension fragua.vsix      # Brasa Code
-```
-
-Si no encuentra Fragua, indícale dónde está en el ajuste `fragua.ruta`. No ejecuta tu código hasta que se lo pides. Para otros
-editores, mira la [guía](docs/guia.md#en-tu-editor).
 
 ## Velocidad
 
@@ -437,8 +472,8 @@ La batería (`cargo test`) pasa entera en Windows y Linux, en x64 y ARM64, antes
 Además, tres programas inventan código sin parar para intentar desmentir a Fragua. `azar.py` altera funciones y busca alguna que
 se detenga después de haberla dado por demostrada. `memoria.py` ejecuta las funciones que Fragua acepta en un modo en el que
 tocar memoria liberada corta el programa. `structs.py` inventa programas y vigila que se cumpla lo que Fragua descubre de sus
-`struct`. En la versión final de la 0.4, de 306 demostradas no se detuvo ninguna, de 4.371 ejecutadas ninguna rompió la memoria, y
-en 146 programas no hubo nada descubierto que fuera mentira.
+`struct`. En las últimas búsquedas antes de publicar la 0.4, de 425 demostradas no se detuvo ninguna, de 6.734 ejecutadas ninguna
+rompió la memoria, y en 217 programas no hubo nada descubierto que fuera mentira.
 
 En la 0.3, en cambio, se les escapó una promesa falsa dada por buena. Está corregida y anotada en [CAMBIOS.md](CAMBIOS.md).
 

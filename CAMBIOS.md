@@ -31,8 +31,9 @@ el lenguaje puede cambiar.
 - **`prove` podía dar por demostrada una promesa falsa** si en el bucle había un límite calculado con algo que
   cambia en cada vuelta, como `i < n / (m + 1)` cuando `m` crece. Estaba en la 0.3.0.
 - **Un `ensures` que hablaba de un parámetro `move` leía memoria ya liberada** al comprobarse. También en la 0.3.0.
+- Muy de vez en cuando, `prove` se cerraba de golpe mientras buscaba un ejemplo.
 
-Si usas la 0.3.0, actualiza: los dos afectan a programas que compilaba sin avisar.
+Si usas la 0.3.0, actualiza: los dos primeros afectan a programas que compilaba sin avisar.
 
 **Cómo instalarlo**
 

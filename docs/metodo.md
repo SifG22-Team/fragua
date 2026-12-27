@@ -203,6 +203,6 @@ los ejecuta por turnos y toma el mejor tiempo de cada uno. La media es geométri
 Para saber que `memoria.py` y `structs.py` detectan fallos de verdad, se probaron también con copias del compilador estropeadas a
 propósito.
 
-Han encontrado errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En la versión final de la 0.4 no
-encontraron ninguno: de 306 funciones dadas por demostradas no se paró ninguna, de 4.371 ejecutadas ninguna
-rompió la memoria, y en 146 programas con `struct` no hubo nada descubierto que fuera falso. Eso es un indicio, no una demostración: la 0.3 también pasó esa búsqueda y daba por buena una promesa falsa.
+Han encontrado errores reales de los dos tipos, anotados en [CAMBIOS.md](../CAMBIOS.md). En las últimas búsquedas antes de publicar la 0.4 no
+encontraron ninguno: de 425 funciones dadas por demostradas no se paró ninguna, de 6.734 ejecutadas ninguna
+rompió la memoria, y en 217 programas con `struct` no hubo nada descubierto que fuera falso. Eso es un indicio, no una demostración: la 0.3 también pasó esa búsqueda y daba por buena una promesa falsa.

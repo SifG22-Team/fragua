@@ -6,51 +6,29 @@
 </p>
 
 <p align="center">
-  <a href="#the-goal"><b>The goal</b></a> &nbsp;·&nbsp;
+  <a href="#what-it-does"><b>What it does</b></a> &nbsp;·&nbsp;
   <a href="#get-started"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="#the-goal">The goal</a> &nbsp;·&nbsp;
   <a href="docs/guia.md">Guide (Spanish)</a> &nbsp;·&nbsp;
   <a href="docs/metodo.md">How it proves (Spanish)</a> &nbsp;·&nbsp;
   <a href="ejemplos">Examples</a> &nbsp;·&nbsp;
   <a href="README.md">Español</a>
 </p>
 
-**Fragua is a compiled programming language, memory-safe and without a garbage collector, that tries to prove on its own that
-your program cannot fail.** When it succeeds, that holds for every possible value. When it finds a bug, it shows the values that
-cause it. When it cannot tell, it says so.
+**Fragua is a compiled programming language that tries to prove on its own that your program cannot fail.** When it succeeds, that
+holds for every possible value. When it finds a bug, it shows the values that cause it. When it cannot tell, it says so.
 
-> **Status:** version 0.4, experimental. Good for learning it, trying it out and writing small programs. The language may change,
-> and we do not recommend it yet for anything critical.
+You write the program; it looks for the proofs. It is memory-safe without a garbage collector and
+[performs similarly to Rust](#speed).
 
-## The goal
+> **Version 0.4, experimental.** Good for learning it, trying it out and writing small programs. The language may change, and we do
+> not recommend it yet for anything critical.
 
-> **Proving a program should cost the same as compiling it.**
+## What it does
 
-Tests run a program with a few values. They find bugs, but they cannot rule them out. A proof covers **every** case, and it is
-expensive: for the seL4 kernel, 7,500 lines of C took about
-[200,000 lines of handwritten proof](https://trustworthy.systems/projects/OLD/l4.verified/numbers). We believe the compiler can
-do a useful part of that work without asking for anything.
+### 1. It finds what breaks
 
-We measure how far we are. "Today" is version 0.4, on the 17 programs in [ejemplos/](ejemplos) and [bench/](bench), as they are:
-
-| | Goal | Today |
-|:--|:--|:--|
-| **Human work:** proofs you have to write | none | none |
-| **Reach:** functions it has an answer for | 41 of 41 | **29 of 41** |
-| **Detail:** individual checks covered | 167 of 167 | **134 of 167** (80 %) |
-| **Time:** proving, if compiling takes 1 | 1 | about **4** |
-
-The 29 answers are **18** functions proven, **7** that take and read nothing and were checked by running them in full, and **4**
-with a bug and the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from
-any program. Repeat them with `python bench/meta.py`.
-
-In 0.3 it proved 12. Most of the difference is the [calculator](ejemplos/calculadora.fra): it used to prove 1 function out of 7
-and now it proves all 7, with no change to the program. Fragua finds out by itself that the reading position never falls outside
-the text or in the middle of a letter. That holds for what that program can do, and the answer says so.
-
-No program can decide this for all possible programs, so "I don't know" will always exist. The aim is to make it rare in the
-programs people really write.
-
-## An example
+The average price of a shopping cart. Can you see the bug?
 
 ```
 struct Cart { prices: List<int> }
@@ -70,20 +48,50 @@ $ fragua prove --all cart.fra
             not proved at line 5
 ```
 
-With an empty cart it divides by zero; Fragua has run it with that value. It also says that it cannot prove that the sum in line
-5 always fits in an integer, and with large enough prices it does not. *(Shortened output.)*
+With an empty cart it divides by zero. That is not a suspicion: Fragua has run it with that value and it stopped. It also says what
+it cannot be sure of, that the sum in line 5 always fits in an integer. And it is right: with huge prices it does not.
 
-| Answer | What it means |
-|:--|:--|
-| **cannot stop** | No allowed value causes an overflow, a division by zero, a missing position or a `panic`, here or in what it calls |
-| **stops** | A real bug: it was run with those values and it stopped |
-| **could stop** | It does not know, and shows the lines left to cover |
+### 2. It proves what cannot break, and finds out why
 
-What is not proven is still checked while the program runs: it stops with a message instead of carrying on with wrong data.
+A list of songs that starts again when it reaches the end:
 
-### Promises about whole lists
+```
+struct Playlist { songs: List<String>, now: int }
 
-`requires` is what a function asks for and `ensures` what it guarantees. Since 0.4 they can talk about every element of a list:
+impl Playlist {
+    fn next(mut self) { self.now = (self.now + 1) % self.songs.len() }
+    fn title(self) -> str { self.songs[self.now] }
+}
+
+fn main() {
+    var p = Playlist { songs: ["One", "Two", "Three"], now: 0 }
+    p.next()
+    print(p.title())
+}
+```
+
+```
+$ fragua prove --all playlist.fra
+  always holds    Playlist: now >= 0 · now < songs.len()
+  cannot stop   next  (with what this program creates)
+  cannot stop   title  (with what this program creates)
+  cannot stop   main  (with what this program creates)
+```
+
+Nobody told it that `now` always falls inside the list: it found that out and proved it. That is how it knows that `title` never asks
+for a song that is not there and that `next` never divides by zero. Add a `p.songs.clear()` later and it is no longer true, so it
+tells you:
+
+```
+  stops   next
+            with self = Playlist { songs: [], now: 0 }: division by zero
+            at playlist.fra:4:51
+```
+
+### 3. It checks that you keep your promises
+
+`ensures` is what a function guarantees. This one promises that the list ends up sorted and with the same items, none lost or
+repeated:
 
 ```
 fn sort_it(mut l: List<int>)
@@ -99,10 +107,26 @@ fn sort_it(mut l: List<int>)
 }
 ```
 
-`fragua prove` proves it for every list, and nobody had to explain why the two loops work. Write `<` instead of `>` and it answers
-with a list that breaks it: `[1, 0]`. There is also `all x in l { … }` and `any x in l { … }`, and a `struct` can state what
-its fields always satisfy. Often you do not even have to: `fragua prove --all` finds out what each `struct` in your program always
-satisfies, and shows it. [The whole example](ejemplos/demostrado/ordenar.fra).
+```
+$ fragua prove sort.fra
+  proved    sort_it
+```
+
+Proved for every list, and nobody had to explain why the two loops work. Write `<` instead of `>` by mistake and it answers with a list
+that breaks it: `[1, 0]`. [The whole example](ejemplos/demostrado/ordenar.fra).
+
+<sub>The outputs are real, shortened: the final summary and some lines that do not matter here are missing.</sub>
+
+| Answer | What it means |
+|:--|:--|
+| **cannot stop** | No allowed value causes an overflow, a division by zero, a missing position or a `panic`, here or in what it calls |
+| **stops** | A real bug: it was run with those values and it stopped |
+| **could stop** | It does not know, and shows the lines left to cover |
+
+"With what this program creates" means that it relies on something it found out: it holds for your program as it is, not for any value
+someone could write.
+
+What is not proven is still checked while the program runs: it stops with a message instead of carrying on with wrong data.
 
 ## Get started
 
@@ -114,6 +138,31 @@ satisfies, and shows it. [The whole example](ejemplos/demostrado/ordenar.fra).
 
 The keywords and the library are in English; the guide and the examples are in Spanish. Error messages come in both:
 `FRAGUA_LANG=en` forces English. The extension for VS Code and Cursor is `fragua.vsix`, also in Releases.
+
+## The goal
+
+> **Proving a program should cost the same as compiling it.**
+
+Tests find bugs, but only in the cases someone thought of. A proof covers **every** case, and it is expensive: for the seL4 kernel,
+7,500 lines of C took about [200,000 lines of handwritten proof](https://trustworthy.systems/projects/OLD/l4.verified/numbers). We
+believe the compiler can do a useful part of that work without asking for anything.
+
+We measure how far we are on the 17 programs in [ejemplos/](ejemplos) and [bench/](bench), as they are, with no helpful annotations:
+
+| | Version 0.3 | **Version 0.4** | Goal |
+|:--|:--|:--|:--|
+| **Proofs you have to write** | none | **none** | none |
+| **Functions proven** | 12 | **18** | |
+| **Functions it has an answer for**, even if it is a bug | 27 of 41 | **29 of 41** | 41 of 41 |
+| **Checks covered**, one by one | 124 of 167 (74 %) | **134 of 167** (80 %) | 167 of 167 |
+| **Time to prove**, if compiling takes 1 | about 4 | **about 4** | 1 |
+
+The 29 answers are 18 functions proven, 7 that take and read nothing and were checked by running them in full, and 4 with a bug and
+the values that cause it. We wrote those programs ourselves, so the figures show progress, not what to expect from any program.
+Repeat them with `python bench/meta.py`.
+
+No program can decide this for all possible programs, so "I don't know" will always exist. The aim is to make it rare in the programs
+people really write.
 
 ## Speed
 

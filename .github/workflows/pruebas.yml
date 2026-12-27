@@ -18,6 +18,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: '1.99.1'
+  # El demostrador, sin optimizar, tarda varias veces más. Las comprobaciones de Rust siguen puestas.
+  CARGO_PROFILE_DEV_OPT_LEVEL: '1'
 
 jobs:
   linux:
@@ -36,11 +38,13 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
       - run: clang --version
       - run: cargo test --locked
-        timeout-minutes: 6
+        timeout-minutes: 10
       - run: cargo build --release --locked
       - run: target/release/fragua run ejemplos/hola.fra
       - run: target/release/fragua prove ejemplos/demostrar.fra
       # Busca mentiras del demostrador; cada vez con otra semilla.
       - run: FRAGUA=target/release/fragua python3 pruebas/azar/azar.py 60 ${{ github.run_number }}
+      # Y en lo que descubre de los struct.
+      - run: FRAGUA=target/release/fragua python3 pruebas/azar/structs.py 60 ${{ github.run_number }}
       # Y agujeros en el control de memoria.
       - run: FRAGUA=target/release/fragua python3 pruebas/azar/memoria.py 60 ${{ github.run_number }}
