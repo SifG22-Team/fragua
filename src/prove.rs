@@ -109,6 +109,8 @@ pub struct Verdict {
     calls: BTreeSet<usize>,
     /// Algo de eso que podría pararse.
     pub blame: Option<String>,
+    /// Lo que se suponía de un struct y no se demuestra en algún sitio: cuál, y qué parte.
+    fallen: BTreeSet<(Name, usize)>,
     /// Funciones de C que ejecuta. Se da por bueno que hacen lo que dice su declaración.
     pub trust: BTreeSet<Name>,
 }
@@ -137,6 +139,20 @@ pub struct Known {
     short: HashMap<usize, bool>,
     /// Preguntas ya contestadas, y con cuánto esfuerzo.
     asked: HashMap<Vec<F>, (bool, usize)>,
+    /// Trabajo que lleva hecho en preguntas nuevas, y a partir de cuánto se deja (0, nunca). No es
+    /// tiempo: lo que se demuestra no puede depender de lo ocupado que esté el ordenador.
+    work: usize,
+    limit: usize,
+    /// Al descubrir: lo que lleva costado cada función.
+    cost: HashMap<(Pos, usize), usize>,
+    /// Funciones que crean o cambian un struct del que se supone algo, y siempre lo cumplen.
+    pub held: BTreeSet<usize>,
+}
+impl Known {
+    /// Para otro programa, o el mismo suponiendo otra cosa: solo valen las cuentas.
+    pub fn again(&mut self) {
+        *self = Known { asked: std::mem::take(&mut self.asked), work: self.work, cost: std::mem::take(&mut self.cost), ..Known::default() };
+    }
 }
 
 /// Demuestra lo que pueda de la función `id`, ya comprobada.
@@ -191,11 +207,18 @@ fn alone(p: &mut Program, known: &mut Known, id: usize) -> Rc<Verdict> {
         return v;
     };
     let (mut v, more) = attempt(p, known, id, &body, false);
-    if more && !v.clean() {
+    if more && (!v.clean() || !v.fallen.is_empty()) {
         // Con lo que hacen los bucles de las funciones a las que llama quizá sí. Cuesta bastante más.
-        let w = attempt(p, known, id, &body, true).0;
-        if w.gave_up.is_none() && (v.gave_up.is_some() || w.open.len() < v.open.len()) {
-            v = w;
+        let mut w = attempt(p, known, id, &body, true).0;
+        if w.gave_up.is_none() {
+            if v.gave_up.is_none() {
+                // Basta con demostrarlo de una de las dos formas.
+                w.fallen.retain(|x| v.fallen.contains(x));
+                v.fallen.clone_from(&w.fallen);
+            }
+            if v.gave_up.is_some() || w.open.len() < v.open.len() {
+                v = w;
+            }
         }
     }
     let v = Rc::new(v);
@@ -204,57 +227,62 @@ fn alone(p: &mut Program, known: &mut Known, id: usize) -> Rc<Verdict> {
 }
 /// Con `follow`, entrando en las funciones cortas con un bucle. Dice si hay alguna.
 fn attempt(p: &mut Program, known: &mut Known, id: usize, body: &Rc<Body>, follow: bool) -> (Verdict, bool) {
-    let inside = p.cx.fns[p.cx.insts[id].fid].is_std;
-    let mut m = Prover {
-        p,
-        known,
-        body: body.clone(),
-        inside,
-        at: None,
-        nested: vec![id],
-        hidden: BTreeSet::new(),
-        cuts: HashMap::new(),
-        slices: any(&body.root, &mut |x| matches!(x.k, XK::SliceRange(..))),
-        axioms: HashMap::new(),
-        atoms: 0,
-        names: HashMap::new(),
-        memo: BTreeMap::new(),
-        born: HashMap::new(),
-        defs: HashMap::new(),
-        types: HashMap::new(),
-        home: HashMap::new(),
-        bags: HashMap::new(),
-        quants: BTreeMap::new(),
-        log: None,
-        reading: 0,
-        loose: false,
-        blind: 0,
-        defined: false,
-        raw: 0,
-        laws: BTreeMap::new(),
-        models1: vec![],
-        orders: vec![],
-        mixed: false,
-        reads: any(&body.root, &mut |x| matches!(x.k, XK::Index(..) | XK::ForEach { .. })),
-        opened: BTreeSet::new(),
-        total: HashMap::new(),
-        measure: None,
-        hints: vec![],
-        depth: 0,
-        quiet: 0,
-        spec: 0,
-        fuel: 60_000,
-        effort: 150,
-        models: vec![],
-        steps: 40_000,
-        follow,
-        loopy: false,
-        v: Verdict::default(),
-    };
+    let mut m = Prover::new(p, known, id, body, follow);
     if let Err(e) = m.function(body) {
         m.v.gave_up = Some(e);
     }
     (std::mem::take(&mut m.v), m.loopy)
+}
+impl<'a> Prover<'a> {
+    fn new(p: &'a mut Program, known: &'a mut Known, id: usize, body: &Rc<Body>, follow: bool) -> Self {
+        let inside = p.cx.fns[p.cx.insts[id].fid].is_std;
+        Prover {
+            p,
+            known,
+            body: body.clone(),
+            inside,
+            at: None,
+            nested: vec![id],
+            hidden: BTreeSet::new(),
+            cuts: HashMap::new(),
+            slices: any(&body.root, &mut |x| matches!(x.k, XK::SliceRange(..))),
+            axioms: HashMap::new(),
+            atoms: 0,
+            names: HashMap::new(),
+            memo: BTreeMap::new(),
+            born: HashMap::new(),
+            defs: HashMap::new(),
+            types: HashMap::new(),
+            home: HashMap::new(),
+            bags: HashMap::new(),
+            quants: BTreeMap::new(),
+            log: None,
+            reading: 0,
+            loose: false,
+            blind: 0,
+            defined: false,
+            raw: 0,
+            laws: BTreeMap::new(),
+            models1: vec![],
+            orders: vec![],
+            mixed: false,
+            reads: any(&body.root, &mut |x| matches!(x.k, XK::Index(..) | XK::ForEach { .. })),
+            opened: BTreeSet::new(),
+            total: HashMap::new(),
+            measure: None,
+            hints: vec![],
+            depth: 0,
+            quiet: 0,
+            spec: 0,
+            fuel: 60_000,
+            effort: 150,
+            models: vec![],
+            steps: 40_000,
+            follow,
+            loopy: false,
+            v: Verdict::default(),
+        }
+    }
 }
 /// Lo que podría parar a `id` y a todo lo que alcanza, función a función.
 pub fn weak(p: &mut Program, known: &mut Known, id: usize, seen: &mut BTreeSet<usize>, out: &mut Vec<(usize, Rc<Verdict>)>) {
@@ -610,6 +638,10 @@ impl Prover<'_> {
             F::And(v) if v.len() < 9 => return v.iter().all(|g| self.prove(facts, g)),
             _ => {}
         }
+        // Por aquí no se pasa nunca, o ya se sabía.
+        if facts.iter().any(|f| *f == F::False || f == goal) {
+            return true;
+        }
         let neg = goal.not();
         // Solo lo que tiene letras en común, directa o indirectamente.
         let mut seen = BTreeSet::new();
@@ -709,6 +741,7 @@ impl Prover<'_> {
                 self.models.push(m.into_iter().map(|(a, v)| (old[a as usize], v)).collect());
             }
         }
+        self.known.work += got.len() * (1 + some - fuel);
         self.known.asked.insert(got, (r, some));
         r
     }
@@ -995,10 +1028,11 @@ impl Prover<'_> {
             K::Adt(d, _) if !self.p.cx.adts[d as usize].is_enum => {
                 let ts = self.p.cx.fields(t)[0].clone();
                 ts.into_iter().zip(fs).for_each(|(t, f)| self.uphold(st, f, t));
-                if let Some(f) = self.law(v, t) {
-                    if f != F::True && !st.facts.contains(&f) {
-                        st.facts.push(f);
-                    }
+                match self.law(v, t) {
+                    // Suelto se encuentra antes lo que hace falta.
+                    Some(F::And(fs)) => fs.into_iter().for_each(|f| if !st.facts.contains(&f) { st.facts.push(f) }),
+                    Some(f) if f != F::True && !st.facts.contains(&f) => st.facts.push(f),
+                    _ => {}
                 }
             }
             _ => {}
@@ -1021,6 +1055,12 @@ impl Prover<'_> {
         self.defined = was;
         self.laws.insert(key, f.clone().ok()?);
         f.ok()
+    }
+    /// En un `__law`, el struct si lo que cumple es una suposición.
+    fn guessed(&mut self, x: &X) -> Option<Name> {
+        let XK::Intrin("__law", t, _) = &x.k else { return None };
+        let b = self.body.clone();
+        guessed(&mut self.p.cx, &b, *t)
     }
     /// Con lo que valía cada `old(…)`.
     fn olds(&mut self, b: &Rc<Body>, mut vars: BTreeMap<u32, V>) -> BTreeMap<u32, V> {
@@ -1130,7 +1170,7 @@ impl Prover<'_> {
     }
     fn eval(&mut self, x: &X, st: St) -> M<Vec<Out>> {
         self.steps = self.steps.checked_sub(1).ok_or("hay demasiados caminos")?;
-        if self.fuel == 0 {
+        if self.fuel == 0 || self.known.limit != 0 && self.known.work >= self.known.limit {
             return Err("es demasiado largo");
         }
         let b = self.body.clone();
@@ -1201,7 +1241,9 @@ impl Prover<'_> {
                 let of = self.t(a);
                 let o = self.eval(a, st)?;
                 self.then(o, |s, mut st, v| {
-                    s.uphold(&mut st, &v, of);
+                    if !b.loose.contains(&x.ord) {
+                        s.uphold(&mut st, &v, of);
+                    }
                     let v = s.part(&v, 0, *i, t)?;
                     Ok(val(st, v))
                 })
@@ -2085,10 +2127,25 @@ impl Prover<'_> {
                 let b = self.body.clone();
                 let id = self.p.callee(&b, *fid, targs);
                 let xs: Vec<&X> = fields.iter().map(|a| &a.1).collect();
+                let guess = self.guessed(x);
                 self.raw += 1;
                 let r = self.each(&xs, st, &mut |s, mut st, v| {
                     let b = body_of(s.p, id).unwrap();
-                    let vars = b.params.iter().map(|p| p.1).zip(v).collect();
+                    let vars: BTreeMap<u32, V> = b.params.iter().map(|p| p.1).zip(v).collect();
+                    if let Some(name) = guess {
+                        // Lo supuesto se mira parte a parte, y no se comprueba al ejecutar.
+                        for (i, part) in parts_of(&b.root).into_iter().enumerate() {
+                            let was = std::mem::replace(&mut s.defined, true);
+                            let f = s.formula(&b, part, vars.clone());
+                            s.defined = was;
+                            match f {
+                                Ok(f) if s.spec > 0 || s.quiet > 0 || s.prove(&st.facts, &f) => st.facts.push(f),
+                                _ if s.spec == 0 && s.quiet == 0 => drop(s.v.fallen.insert((name, i))),
+                                _ => {}
+                            }
+                        }
+                        return Ok(val(st, UNIT_V));
+                    }
                     let was = std::mem::replace(&mut s.defined, true);
                     let f = s.formula(&b, &b.root, vars);
                     s.defined = was;
@@ -3379,6 +3436,138 @@ fn power_sum(e: usize, k: u32) -> Poly {
     r.scale(Q::new(1, e as i128 + 1))
 }
 
+/// El nombre del struct `t` de `b`, si lo que cumple siempre es una suposición.
+fn guessed(cx: &mut Cx, b: &Body, t: Ty) -> Option<Name> {
+    let t = b.t(cx, t);
+    let K::Adt(d, _) = cx.k(t) else { return None };
+    let d = &cx.adts[*d as usize];
+    d.guessed.then_some(d.name)
+}
+/// Las condiciones unidas con `&&`, en orden.
+fn parts_of(x: &X) -> Vec<&X> {
+    match &x.k {
+        XK::And(a, b) => parts_of(a).into_iter().chain(parts_of(b)).collect(),
+        XK::Block(v, Some(x)) if v.is_empty() => parts_of(x),
+        _ => vec![x],
+    }
+}
+/// Los struct supuestos que crea o cambia una función.
+fn touches(cx: &mut Cx, b: &Body) -> Vec<Name> {
+    let mut ts = vec![];
+    for x in b.closures.iter().map(|c| &c.body).chain([&b.root]) {
+        any(x, &mut |x| {
+            if let XK::Intrin("__law", t, _) = &x.k {
+                ts.push(*t);
+            }
+            false
+        });
+    }
+    let mut v: Vec<Name> = ts.into_iter().filter_map(|t| guessed(cx, b, t)).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+/// De las condiciones supuestas de un struct, las que no se siguen de las demás.
+pub fn needed(p: &mut Program, known: &mut Known, name: Name) -> Vec<usize> {
+    let Some(d) = p.cx.adt_by_name.get(name).map(|i| p.cx.adts[*i as usize].clone()) else { return vec![] };
+    if !d.generics.is_empty() {
+        // Sus campos no tienen un tipo fijo.
+        return (0..64).collect();
+    }
+    let id = p.cx.inst(p.cx.methods[&(name, crate::parser::LAW)], vec![]);
+    let Some(b) = body_of(p, id) else { return vec![] };
+    let mut m = Prover::new(p, known, id, &b, false);
+    let mut vars = BTreeMap::new();
+    for (_, l) in &b.params {
+        let v = m.fresh(b.locals[*l as usize].ty);
+        vars.insert(*l, v);
+    }
+    m.defined = true;
+    let mut fs: Vec<(usize, F)> = parts_of(&b.root).into_iter().enumerate().filter_map(|(i, x)| Some((i, m.formula(&b, x, vars.clone()).ok()?))).collect();
+    let mut i = 0;
+    while i < fs.len() {
+        let rest: Vec<F> = fs.iter().enumerate().filter(|f| f.0 != i).map(|f| f.1 .1.clone()).collect();
+        if m.prove(&rest, &fs[i].1) {
+            fs.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    fs.into_iter().map(|f| f.0).collect()
+}
+/// Trabajo que se dedica a cada función al descubrir. De lo que cuesta más no se supone nada.
+const ENOUGH: usize = 80_000;
+/// Lo que se supone de algún struct y no se demuestra en todos los sitios que lo crean o lo cambian.
+/// Mira todas las funciones que hay o puede haber en el programa, también las especializadas de cada
+/// genérica. None si alguna no compila.
+pub fn fallen(p: &mut Program, known: &mut Known, first: usize) -> Option<Vec<(Name, usize)>> {
+    let roots: Vec<usize> = (first..p.cx.fns.len())
+        .filter(|i| {
+            let d = &p.cx.fns[*i];
+            d.body.is_some() && d.generics.is_empty() && d.name != crate::parser::LAW && !d.params.iter().any(|p| matches!(p.ty, TypeE::Fn(..)))
+        })
+        .collect();
+    let roots: Vec<usize> = roots.into_iter().map(|f| p.cx.inst(f, vec![])).collect();
+    let mut out = BTreeSet::new();
+    let mut made: BTreeSet<Name> = BTreeSet::new();
+    let (mut next, mut walked) = (0, false);
+    loop {
+        // Comprobar una función apunta las que llama, así que la lista crece mientras se recorre.
+        while next < p.cx.insts.len() {
+            let id = next;
+            next += 1;
+            p.ensure(id).ok()?;
+            let Some(b) = body_of(p, id) else { continue };
+            // Lo que llama con otros tipos, y lo que crea.
+            let (mut calls, mut news) = (vec![], vec![]);
+            for x in b.closures.iter().map(|c| &c.body).chain([&b.root]).chain(&b.requires).chain(&b.ensures).chain(&b.olds) {
+                any(x, &mut |x| {
+                    match &x.k {
+                        XK::Call { fid, targs, .. } => calls.push((*fid, targs.clone())),
+                        XK::Make(..) => news.push(x.ty),
+                        _ => {}
+                    }
+                    false
+                });
+            }
+            made.extend(news.into_iter().filter_map(|t| guessed(&mut p.cx, &b, t)));
+            for (f, t) in calls {
+                p.callee(&b, f, &t);
+            }
+            let ts = touches(&mut p.cx, &b);
+            if ts.is_empty() {
+                continue;
+            }
+            let key = (p.cx.fns[p.cx.insts[id].fid].pos, id);
+            let spent = known.cost.get(&key).copied().unwrap_or(0);
+            let from = known.work;
+            known.limit = from + ENOUGH.saturating_sub(spent).max(1);
+            let v = alone(p, known, id);
+            known.limit = 0;
+            known.cost.insert(key, spent + known.work - from);
+            if v.gave_up.is_some() {
+                out.extend(ts.into_iter().flat_map(|t| (0..64).map(move |i| (t, i))));
+            } else if v.fallen.is_empty() {
+                known.held.insert(id);
+            } else {
+                out.extend(v.fallen.iter().copied());
+            }
+        }
+        // De un struct que no se crea en ningún sitio se podría suponer cualquier cosa: no vale.
+        let never = p.cx.adts.iter().filter(|d| d.guessed && !made.contains(d.name)).map(|d| d.name);
+        out.extend(never.flat_map(|n| (0..64).map(move |i| (n, i))));
+        if walked || !out.is_empty() {
+            return Some(out.into_iter().collect());
+        }
+        // Ahora también lo que se ejecuta sin que se vea: `drop`, `==`, `show`…
+        let mut seen = BTreeSet::new();
+        for id in &roots {
+            weak(p, known, *id, &mut seen, &mut vec![]);
+        }
+        walked = next == p.cx.insts.len();
+    }
+}
+
 /// Lo que esta función comprueba al ejecutarse y está demostrado que nunca falla.
 pub fn safe(p: &mut Program, known: &mut Known, id: usize) -> BTreeSet<(Why, Pos)> {
     let v = alone(p, known, id);
@@ -3407,9 +3596,13 @@ fn promised(d: &crate::parser::FnDecl) -> bool {
     !d.ensures.is_empty() && d.c.is_none() && d.generics.is_empty() && !d.params.iter().any(|p| matches!(p.ty, TypeE::Fn(..)))
 }
 
+/// ¿Es la condición supuesta de un struct?
+fn supposed(p: &Program, d: &crate::parser::FnDecl) -> bool {
+    d.name == crate::parser::LAW && matches!(&d.self_ty, Some(TypeE::Name(_, n, _)) if p.cx.adt_by_name.get(n).is_some_and(|i| p.cx.adts[*i as usize].guessed))
+}
 /// Todas las funciones con cuerpo que no son genéricas: ¿puede algo pararlas?
 pub fn everything(p: &Program, first: usize) -> Vec<usize> {
-    let whole = |d: &crate::parser::FnDecl| d.body.is_some() && d.c.is_none() && d.generics.is_empty() && !d.is_test && !d.params.iter().any(|p| matches!(p.ty, TypeE::Fn(..)));
+    let whole = |d: &crate::parser::FnDecl| d.body.is_some() && d.c.is_none() && d.generics.is_empty() && !d.is_test && !supposed(p, d) && !d.params.iter().any(|p| matches!(p.ty, TypeE::Fn(..)));
     (first..p.cx.fns.len()).filter(|i| whole(&p.cx.fns[*i])).collect()
 }
 /// Todo lo que se puede demostrar, en el orden del texto: promesas y pruebas con parámetros.

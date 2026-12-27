@@ -53,10 +53,10 @@ struct Fx {
     n: u32,
     guards: u32,
     term: bool,
-    /// Sus promesas están demostradas: no se comprueban.
-    sure: bool,
     /// Versión que no mira lo que pide la función.
     bare: bool,
+    /// La función.
+    me: usize,
     /// Lo que está demostrado que no puede pasar aquí: no se comprueba.
     safe: std::collections::BTreeSet<(crate::prove::Why, Pos)>,
     locals: Vec<String>,
@@ -85,7 +85,11 @@ pub struct Cg {
     pub proved: std::collections::HashSet<usize>,
     /// Quitar las comprobaciones que estén demostradas.
     pub lean: bool,
-    known: crate::prove::Known,
+    pub known: crate::prove::Known,
+    /// Se ha topado con algo supuesto que no estaba demostrado: este código no vale.
+    pub loose: bool,
+    /// Para buscar mentiras: lo que cumple cada struct se comprueba aunque esté demostrado.
+    pub doubt: bool,
     pub p: Program,
     f: Fx,
     b: Option<Rc<Checked>>,
@@ -105,13 +109,13 @@ impl Cg {
     pub fn new(p: Program, files: Vec<String>) -> Self {
         Cg {
             foreign: HashSet::new(),
-            proved: Default::default(), lean: false, known: Default::default(), p, f: Fx::default(), b: None, out: String::new(), globals: String::new(), strs: HashMap::new(),
+            proved: Default::default(), lean: false, known: Default::default(), loose: false, doubt: std::env::var_os("FRAGUA_DUDA").is_some(), p, f: Fx::default(), b: None, out: String::new(), globals: String::new(), strs: HashMap::new(),
             decls: BTreeSet::new(), glue_done: HashSet::new(), glue_todo: vec![], need: vec![], needed: HashSet::new(), closed: HashSet::new(), files,
         }
     }
 
     /// Genera el programa entero a partir de sus funciones de entrada.
-    pub fn program(mut self, entries: &[usize], main_result: bool) -> R<String> {
+    pub fn program(&mut self, entries: &[usize], main_result: bool) -> R<String> {
         for e in entries {
             self.want(*e, false);
         }
@@ -749,10 +753,14 @@ impl Cg {
         self.ret_slot(b.ret);
         let ps = self.params(&b.params);
         let proved = self.proved.contains(&id);
-        self.f.sure = proved;
+        self.f.me = id;
         let fid = self.p.cx.insts[id].fid;
-        if self.lean && !self.p.cx.fns[fid].is_std {
+        if !self.p.cx.fns[fid].is_std && (self.lean || proved) {
             self.f.safe = crate::prove::safe(&mut self.p, &mut self.known, id);
+            if !self.lean {
+                // Sin `--prove` solo se quita lo que promete.
+                self.f.safe.retain(|w| w.0 == crate::prove::Why::Law);
+            }
         }
         if b.result.is_none() || proved {
             self.f.tail = Some(id);
@@ -813,9 +821,9 @@ impl Cg {
             let s = self.off(&env, 8 * k as u64);
             self.e(format!("store ptr {m}, ptr {s}"));
         }
-        let (start, safe) = (self.out.len(), self.f.safe.clone());
+        let (start, safe, me) = (self.out.len(), self.f.safe.clone(), self.f.me);
         let old = self.begin(c.body.locals.len(), cl.ret);
-        self.f.safe = safe;
+        (self.f.safe, self.f.me) = (safe, me);
         self.ret_slot(cl.ret);
         for (k, l) in cl.captures.iter().enumerate() {
             let s = self.off("%env", 8 * k as u64);
@@ -2012,7 +2020,11 @@ impl Cg {
             }
             // Un struct que cumple siempre algo: si está demostrado, no se mira.
             "__law" => {
-                if !self.f.sure {
+                let supposed = matches!(self.p.cx.k(t), K::Adt(d, _) if self.p.cx.adts[*d as usize].guessed);
+                if supposed && !self.known.held.contains(&self.f.me) {
+                    self.loose = true;
+                }
+                if self.doubt || !supposed && !self.f.safe.contains(&(crate::prove::Why::Law, args[0].pos)) {
                     let v = self.val(&args[0])?;
                     let bad = self.v(format!("xor i1 {v}, true"));
                     let name = self.p.cx.show(t);

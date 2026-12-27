@@ -205,6 +205,8 @@ pub struct AdtDecl {
     pub variants: Vec<(Name, Vec<(Name, TypeE)>)>,
     /// Los campos de los que habla su `requires`, que lo calcula el método del mismo nombre.
     pub law: Option<Vec<u32>>,
+    /// No lo ha escrito nadie: es una suposición que se está comprobando (ver discover.rs).
+    pub guessed: bool,
 }
 #[derive(Debug, Default)]
 pub struct Module {
@@ -251,6 +253,20 @@ fn show(t: &Tok) -> String {
         Tok::Str(_) => "\"…\"".into(),
         Tok::Eof => "EOF".into(),
     }
+}
+
+/// Supone que el struct `a` cumple siempre lo que dice `text`, como si lo llevara escrito.
+pub fn suppose(m: &mut Module, a: usize, text: &str, file: u16) -> R<()> {
+    let t = Lexer::new(text, file).all()?;
+    let mut p = Parser { t, i: 0, depth: 0, no_struct: false, is_std: false, ext: None, nest: 0 };
+    let d = &m.adts[a];
+    if let Some((f, law)) = p.law(d.name, &d.generics, &d.variants[0].1)? {
+        m.fns.push(Rc::new(f));
+        if let Some(d) = Rc::get_mut(&mut m.adts[a]) {
+            (d.law, d.guessed) = (Some(law), true);
+        }
+    }
+    Ok(())
 }
 
 impl Parser {
@@ -412,7 +428,7 @@ impl Parser {
                     m.fns.push(Rc::new(f));
                     law
                 });
-                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: false, variants: vec![(name, fields)], law }));
+                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: false, variants: vec![(name, fields)], law, guessed: false }));
             }
             Tok::Kw("enum") => {
                 self.bump();
@@ -435,7 +451,7 @@ impl Parser {
                     self.eat(",");
                 }
                 self.expect("}")?;
-                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: true, variants, law: None }));
+                m.adts.push(Rc::new(AdtDecl { name, pos, generics, is_enum: true, variants, law: None, guessed: false }));
             }
             Tok::Kw("impl") => {
                 self.bump();

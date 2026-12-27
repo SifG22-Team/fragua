@@ -1,0 +1,5 @@
+// error: C no puede cambiar un «P»
+struct P { a: i32 }
+    requires a > 0
+extern fn romper(mut p: P)
+fn main() { var p = P { a: 1 }; romper(mut p); print(p.a) }

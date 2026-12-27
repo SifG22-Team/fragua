@@ -1,0 +1,5 @@
+// falla: R deja de cumplir lo que promete
+struct R { lo: int, hi: int }
+    requires lo <= hi
+fn see(r: R) -> int { r.hi - r.lo }
+fn main() { var r = R { lo: 1, hi: 2 }; r.lo = 9; r.hi = see(r) + 20; print(r.hi) }

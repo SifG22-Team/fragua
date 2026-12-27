@@ -116,3 +116,28 @@ test "dentro de una caja" {
     match mut o { Some(x) => x.m = 9, None => {} }
     assert(o.unwrap().m == 9)
 }
+struct Rango { lo: int, hi: int, l: List<int> }
+    requires lo <= hi
+    requires l.len() == hi - lo
+impl Rango {
+    fn mueve(mut self, n: int) { self.lo += n; self.hi += n }
+    fn crece(mut self) { self.l.push(self.hi); self.hi += 1 }
+}
+fn dice(mut s: String, t: str, n: int) -> int { s.push_str(t); n }
+test "dos cambios en líneas seguidas" {
+    var r = Rango { lo: 0, hi: 1, l: [7] }
+    r.mueve(100)
+    r.crece()
+    assert(r.lo == 100 && r.hi == 102 && r.l == [7, 101])
+    r.lo = 200; r.hi = 202
+    assert(r.lo == 200)
+}
+test "el valor, antes que el índice" {
+    var s = String.new()
+    var (a, b) = ([Hora { h: 1, m: 1 }], [P { nombre: "x", n: 1 }])
+    a[dice(mut s, "i", 0)].h = dice(mut s, "v", 3)
+    b[dice(mut s, "i", 0)].n = dice(mut s, "v", 3)
+    a[dice(mut s, "i", 0)].h += dice(mut s, "v", 3)
+    b[dice(mut s, "i", 0)].n += dice(mut s, "v", 3)
+    assert(s == "vivivivi" && a[0].h == 6 && b[0].n == 6)
+}

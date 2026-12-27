@@ -113,6 +113,8 @@ pub struct Cx {
     pub asked: Vec<Item>,
     /// Número de cierres creados: cada uno es un tipo distinto.
     pub closures: u32,
+    /// Struct con algo supuesto que además se presta con `mut`: no se puede seguir.
+    pub lent: Vec<Name>,
     pub insts: Vec<Inst>,
     inst_ids: HashMap<(usize, Vec<Ty>), usize>,
     p: Props,
@@ -150,7 +152,7 @@ impl Cx {
     pub fn new() -> Self {
         let mut c = Cx {
             kinds: vec![], ids: HashMap::new(), adts: vec![], adt_by_name: HashMap::new(), user_free: HashMap::new(), user_consts: HashMap::new(), variants: HashMap::new(),
-            fns: vec![], free: HashMap::new(), methods: HashMap::new(), consts: HashMap::new(), closures: 0,
+            fns: vec![], free: HashMap::new(), methods: HashMap::new(), consts: HashMap::new(), closures: 0, lent: vec![],
             notes: None, asked: vec![], insts: vec![], inst_ids: HashMap::new(), p: Props::default(), computing: vec![],
             std_adts: 0, c_adts: Default::default(), list: 0, string: 0, boxed: 0, option: 0, result: 0,
         };
@@ -390,6 +392,7 @@ impl Cx {
                     bail!(p.pos, "todavía no se puede dar una función de Fragua a C", "passing a Fragua function to C is not supported yet");
                 }
                 let t = self.lower(&p.ty, &[], false)?;
+                let before = seen.len();
                 let ok = match (p.mode, self.k(t).clone()) {
                     (Mode::Move, _) => false,
                     (_, K::Slice(e)) => self.plain(e, &mut seen),
@@ -400,6 +403,11 @@ impl Cx {
                     let (n, t) = (p.name, format!("{}{}", p.mode.word(), self.show(t)));
                     bail!(p.pos, "«{n}» no puede cruzar a C como «{t}»: vale un número, bool, str, una lista de números como [u8] o un struct de números; con «mut» C puede cambiarlo",
                         "`{n}` cannot cross to C as `{t}`: use a number, bool, str, a list of numbers such as [u8], or a struct of numbers; with `mut` C can change it");
+                }
+                if let (Mode::Mut, Some(a)) = (p.mode, seen[before..].iter().find(|a| self.adts[**a as usize].law.is_some())) {
+                    let a = self.adts[*a as usize].name;
+                    bail!(p.pos, "C no puede cambiar un «{a}»: nadie miraría si sigue cumpliendo su requires. Pasa sus campos, o un struct sin requires, y crea después el «{a}»",
+                        "C cannot change a `{a}`: nobody would check that it still satisfies its `requires`. Pass its fields, or a struct without `requires`, and then create the `{a}`");
                 }
             }
             let r = self.lower(&d.ret, &[], false)?;

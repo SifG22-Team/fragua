@@ -343,6 +343,23 @@ fn anotados() {
     });
 }
 
+/// Lo que descubre de cada struct: con eso basta para demostrar unas, y no se traga las otras. Y al
+/// quitar comprobaciones por ello, los programas hacen lo mismo.
+#[test]
+fn descubrir() {
+    parallel(files("descubrir"), |p| {
+        let (_, out) = fragua(&["prove", "--all", p]);
+        let bad: Vec<&str> = if p.contains("ciertas") {
+            out.lines().filter(|l| l.contains("podría pararse") || l.contains("se para ")).collect()
+        } else {
+            out.lines().filter(|l| l.contains("nada la para") && l.contains(" no_") && !l.contains("no_drop_seen")).collect()
+        };
+        let runs = [vec!["run", p], vec!["run", "--prove", p]].map(|a| fragua(&a));
+        let seen = out.matches("siempre cumple").count() >= 5 && out.matches("nada la para").count() + out.matches("se para").count() > 10;
+        if bad.is_empty() && seen && runs[0].0 && runs[0] == runs[1] { Ok(()) } else { Err(format!("{}\n{out}\n{:?}", bad.join("\n"), runs)) }
+    });
+}
+
 /// Sin mentir: de lo que se para de verdad jamás se dice que nada lo para. Aquí el fallo se esconde
 /// en un `drop`, un `==`, un mapa… `pruebas/azar/azar.py` busca más mentiras rompiendo programas.
 #[test]

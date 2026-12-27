@@ -37,4 +37,8 @@ fn no_presta(mut p: Par) requires p.a < 1000 { sube(mut p.a) }
 fn no_cruza(mut p: Par) { swap(mut p.a, mut p.b) }
 fn no_bucle(mut p: Par) requires p.b < 1000 { for _ in 0..3 { p.a += 1 } }
 fn no_cierre(mut p: Par) requires p.a < 1000 { [1, 2, 3].each(|x| p.a += x) }
-fn no_al_medio(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; p.b = p.a }
+// En líneas seguidas valdría; con algo en medio, o si alguien lo mira entero, no.
+fn no_al_medio(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; let x = 1; p.b = p.a * x }
+fn mira(p: Par) -> int { p.a }
+fn no_al_medio_entero(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; p.b = mira(p) }
+fn no_al_final(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; p.b = p.a - 1 }

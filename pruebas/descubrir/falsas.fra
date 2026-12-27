@@ -1,0 +1,60 @@
+// Aquí lo que apetece suponer es mentira: ninguna `no_*` puede darse por buena.
+struct Generic { n: int, l: List<int> }
+fn no_generic(a: Generic) -> int { a.l[a.n] }
+fn spoil<T>(mut a: Generic, x: T) { a.n = 50 }
+struct Loop { n: int }
+fn no_loop(b: Loop) -> int { 10 / b.n }
+struct Closure { n: int }
+fn no_closure(c: Closure) -> int { 10 / c.n }
+struct Dropped { n: int }
+fn no_drop(d: Dropped) -> int { 10 / d.n }
+struct Holder<T> { d: Dropped, x: T }
+impl<T> Holder<T> { fn drop(mut self) { self.d.n = 0; print(no_drop_seen(self.d)) } }
+fn no_drop_seen(d: Dropped) -> int { if d.n == 0 { 0 } else { 10 / d.n } }
+struct Const { n: int, k: int }
+fn no_const(e: Const) -> int { 10 / e.n }
+const Z: Const = Const { n: 0, k: 1 }
+struct Cleared { l: List<int>, i: int }
+fn no_cleared(f: Cleared) -> int { f.l[f.i] }
+struct InList { n: int }
+fn no_in_list(x: InList) -> int { 10 / x.n }
+struct Lent { n: Option<int>, k: int }
+fn no_lent(x: Lent) -> int { 10 / x.k }
+struct Tested { n: int }
+fn no_tested(x: Tested) -> int { 10 / x.n }
+struct Pair { keys: List<int>, vals: List<int> }
+fn no_pair(p: Pair) -> int { if p.keys.is_empty() { 0 } else { p.vals[0] } }
+fn half(mut p: Pair, x: Option<int>) -> Option<int> { p.keys.push(1); p.vals.push(x?); Some(1) }
+struct Seen { a: int, b: int }
+fn no_seen(s: Seen) -> int { 10 / (s.b - s.a) }
+// Entre los dos cambios alguien lo mira entero.
+fn peek(mut s: Seen) { s.a = s.b; s.b = no_seen(s) + s.b + 1 }
+struct Threads { n: int }
+fn no_threads(t: Threads) -> int { 10 / t.n }
+// De lo que nadie crea no se sabe nada.
+struct Never { n: int }
+fn no_never(x: Never) -> int { 10 / x.n }
+fn bump(mut n: int) { n -= 1 }
+fn main() {
+    var a = Generic { n: 0, l: [1] }
+    if args().len() == 0 { spoil(mut a, "x") }
+    var b = [Loop { n: 1 }]
+    for mut x in b { x.n -= 1 }
+    var c = Closure { n: 1 }
+    [1].each(|x| c.n -= x)
+    { let w = Holder { d: Dropped { n: 1 }, x: 3 }; print(w.x) }
+    var f = Cleared { l: [1, 2], i: 1 }
+    f.l.clear()
+    var l = [InList { n: 1 }, InList { n: 2 }]
+    bump(mut l[0].n)
+    var o = Lent { n: Some(1), k: 1 }
+    if let Some(v) = o.n { o.k -= v }
+    var p = Pair { keys: [], vals: [] }
+    _ = half(mut p, None)
+    var s = Seen { a: 1, b: 2 }
+    if args().len() > 5 { peek(mut s) }
+    var (t, u) = (Threads { n: 1 }, Threads { n: 1 })
+    both(|| { t.n = 0 }, || { u.n = 3 })
+    print(a.n, b.len(), c.n, Z.k, f.i, l.len(), o.k, p.keys.len(), s.b, t.n + u.n)
+}
+test "con cero" { assert(Tested { n: 0 }.n == 0) }

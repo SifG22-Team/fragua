@@ -471,7 +471,7 @@ static void end_lines(void) {}
 
 // ---- avisos ----
 // Al probar con valores inventados: los números sorteados en este caso.
-static struct { i64 *v, n, cap, at, seen, ready; int on, replay, inside, none; uint64_t seed; char *next; } probe;
+static struct { i64 *v, n, cap, at, seen, ready; int on, replay, inside, none, voids; uint64_t seed; char *next; } probe;
 static void probe_dump(void) {
     if (!probe.on) return;
     fprintf(stderr, "\1k %lld\n\1d", (long long)probe.seen);
@@ -918,8 +918,16 @@ void rt_limit(void) {
 i64 rt_replay(void) { return probe.replay == 2; }
 void rt_ready(void) { probe.ready++; probe.inside = 1; }
 // No ha salido ningún valor que cumpla lo que pide su tipo: este caso no vale.
-void rt_void(void) { probe.none = 1; }
+void rt_void(void) { probe.none = 1; probe.voids++; }
 i64 rt_voided(void) { return probe.none; }
+// Un intento que no vale se olvida, para que reducir un fallo solo toque lo que de verdad se usó. Al
+// repetir un caso no hay más intentos: 1.
+i64 rt_mark(void) { return probe.n; }
+i64 rt_back(i64 at) {
+    if (probe.replay) return 1;
+    probe.n = at;
+    return 0;
+}
 i64 rt_case(void) {
     probe.inside = probe.none = 0;
     if (!probe.on) {
@@ -946,7 +954,7 @@ i64 rt_case(void) {
         setitimer(ITIMER_REAL, &t, 0);
 #endif
     }
-    if (probe.replay ? !*probe.next : probe.ready >= 2000 || probe.seen >= 50000) {
+    if (probe.replay ? !*probe.next : probe.ready >= 2000 || probe.seen >= 50000 || (probe.voids >= 300 && probe.ready < probe.voids)) {
         fprintf(stderr, "\1o %lld\n", (long long)probe.ready);
         free(probe.v);
         probe.on = 0;

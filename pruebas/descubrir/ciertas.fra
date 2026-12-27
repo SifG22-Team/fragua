@@ -1,0 +1,61 @@
+// Nada para ninguna de estas funciones, y nadie ha escrito por qué: lo descubre.
+struct Clock { hour: int, minute: int }
+impl Clock {
+    fn tick(mut self) { if self.minute < 59 { self.minute += 1 } else { self.minute = 0; self.hour = (self.hour + 1) % 24 } }
+    fn total(self) -> int { self.hour * 60 + self.minute }
+}
+struct Ring { items: List<int>, head: int }
+impl Ring {
+    fn now(self) -> int { self.items[self.head] }
+    fn turn(mut self) { self.head = (self.head + 1) % self.items.len() }
+    fn add(mut self, x: int) { self.items.push(x) }
+}
+// Dos listas que van a la par: cambian en líneas seguidas.
+struct Pairs { keys: List<int>, vals: List<int> }
+impl Pairs {
+    fn put(mut self, k: int, v: int) { self.keys.push(k); self.vals.push(v) }
+    fn get(self, k: int) -> int { for i in 0..self.keys.len() { if self.keys[i] == k { return self.vals[i] } }; 0 }
+}
+// Cada arista lleva a un nodo que existe.
+struct Graph { nodes: List<int>, edges: List<int> }
+impl Graph {
+    fn add(mut self, v: int) { self.nodes.push(v) }
+    fn link(mut self, to: int) { if to >= 0 && to < self.nodes.len() { self.edges.push(to) } }
+    fn first(self) -> int { if self.edges.is_empty() { 0 } else { self.nodes[self.edges[0]] } }
+}
+struct Reader { text: String, pos: int }
+impl Reader {
+    fn skip(mut self) { while self.pos < self.text.len() && self.text[self.pos] == ' ' { self.pos += 1 } }
+    fn rest(self) -> str { self.text[self.pos..] }
+}
+// Genérico, y uno dentro de otro.
+struct Stack<T> { items: List<T>, top: int }
+impl<T> Stack<T> {
+    fn put(mut self, move x: T) { self.items.push(x); self.top += 1 }
+    fn size(self) -> int { 100 / (self.top + 1) }
+}
+struct Both { stack: Stack<int>, clock: Clock }
+fn both_(b: Both) -> int { b.clock.total() + b.clock.hour }
+fn main() {
+    var c = Clock { hour: 23, minute: 59 }
+    c.tick()
+    var r = Ring { items: [1, 2], head: 0 }
+    r.turn()
+    r.add(4)
+    var p = Pairs { keys: [], vals: [] }
+    p.put(1, 2)
+    var g = Graph { nodes: [], edges: [] }
+    g.add(5)
+    g.link(0)
+    var t = Reader { text: "  añil", pos: 0 }
+    t.skip()
+    var s: Stack<int> = Stack { items: [], top: 0 }
+    s.put(3)
+    print(c.total(), r.now(), p.get(1), g.first(), t.rest(), s.size())
+    print(both_(Both { stack: s, clock: c }))
+}
+test "sigue haciendo lo mismo" {
+    var p = Pairs { keys: [], vals: [] }
+    for i in 0..5 { p.put(i, i * i) }
+    assert(p.get(3) == 9)
+}

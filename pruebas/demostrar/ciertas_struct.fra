@@ -36,3 +36,5 @@ fn si_opcion(o: Option<Par>) -> bool ensures result { match o { Some(p) => p.a <
 fn si_cambia(mut p: Par) { let t = p.a; p.b += (p.b == 0) as int; if t < p.b { p.a = p.b } }
 fn si_bucle(mut p: Par) { while p.a < p.b { p.a += 1 } }
 fn si_entera(mut p: Par, n: int) requires n < 100 { p = Par { a: n, b: n + 1 } }
+// Entre dos líneas seguidas puede no cumplirse.
+fn seguidas(mut p: Par) requires p.a > 0 && p.a < 1000 { p.a = p.a * 2; p.b = p.a }

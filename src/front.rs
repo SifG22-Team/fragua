@@ -54,9 +54,13 @@ pub fn disk(p: &Path) -> Option<String> {
 /// Lee y entiende un programa con todo lo que usa. Con `watch` apunta además qué hay en cada
 /// sitio del texto, para los editores.
 pub fn load(path: &Path, read: &dyn Fn(&Path) -> Option<String>, watch: bool) -> Result<Front, (Sources, Error)> {
+    load_with(path, read, watch, &[])
+}
+/// Lo mismo, suponiendo además que esos struct cumplen siempre eso.
+pub fn load_with(path: &Path, read: &dyn Fn(&Path) -> Option<String>, watch: bool, guess: &[crate::discover::Guess]) -> Result<Front, (Sources, Error)> {
     let mut src = Sources::default();
     let mut cx = Cx::new();
-    match files(path, read, &mut src, &mut cx) {
+    match files(path, read, &mut src, &mut cx, guess) {
         Ok(first_user_fn) => {
             cx.notes = watch.then(Vec::new);
             Ok(Front { prog: own::Program::new(cx), src, first_user_fn })
@@ -64,7 +68,7 @@ pub fn load(path: &Path, read: &dyn Fn(&Path) -> Option<String>, watch: bool) ->
         Err(e) => Err((src, e)),
     }
 }
-fn files(path: &Path, read: &dyn Fn(&Path) -> Option<String>, src: &mut Sources, cx: &mut Cx) -> R<usize> {
+fn files(path: &Path, read: &dyn Fn(&Path) -> Option<String>, src: &mut Sources, cx: &mut Cx, guess: &[crate::discover::Guess]) -> R<usize> {
     for (n, t) in STD {
         let id = src.add(n, t.to_string());
         cx.add_module(parse(t, id, true)?)?;
@@ -110,6 +114,15 @@ fn files(path: &Path, read: &dyn Fn(&Path) -> Option<String>, src: &mut Sources,
         cx.add_module(parse(text, id, false)?)?;
     }
     let first_user_fn = cx.fns.len();
+    for (name, laws) in guess {
+        let text: String = laws.iter().map(|l| format!("requires {l}\n")).collect();
+        let id = src.add("std/discover", text.clone());
+        for m in &mut mods {
+            if let Some(i) = m.adts.iter().position(|a| a.name == *name) {
+                suppose(m, i, &text, id)?;
+            }
+        }
+    }
     for m in mods {
         cx.add_module(m)?;
     }

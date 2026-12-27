@@ -1,0 +1,5 @@
+// falla: R deja de cumplir lo que promete
+struct R { lo: int, hi: int }
+    requires lo <= hi
+fn f(mut r: R, x: Option<int>) -> Option<int> { r.lo = 9; r.hi = x? + 20; Some(r.hi) }
+fn main() { var r = R { lo: 1, hi: 2 }; _ = f(mut r, None); print(r.hi) }

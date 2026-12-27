@@ -1,6 +1,7 @@
 //! Compilador de Fragua: `fragua run programa.fra`
 mod cg;
 mod check;
+mod discover;
 mod front;
 mod json;
 mod lexer;
@@ -305,10 +306,22 @@ fn driver(f: &mut Front, fid: usize) -> Option<usize> {
     probe::driver(&mut f.prog.cx, &mut |text| src.add("std/probe", text), fid)
 }
 
-fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Name, bool)> {
-    if !matches!(what, What::Probes(..)) {
-        check_all(&mut f);
+/// Compila el programa de un archivo.
+fn compile(p: &Path, out: &Path, o: &Opts, t0: Instant) {
+    let mut f = load(p, false);
+    check_all(&mut f);
+    // Lo que se descubre de los struct solo sirve aquí para quitar comprobaciones.
+    if o.lean {
+        if let Some((g, known, _)) = discover::discover(&f, p, &front::disk) {
+            if build(g, known, out, What::Main, o, t0).is_some() {
+                return;
+            }
+        }
     }
+    build(f, prove::Known::default(), out, What::Main, o, t0);
+}
+/// Crea el ejecutable. None si se ha dado algo por supuesto que al final no estaba demostrado.
+fn build(mut f: Front, mut known: prove::Known, out: &Path, what: What, o: &Opts, t0: Instant) -> Option<Vec<(Name, bool)>> {
     let t1 = Instant::now();
     let mut names = vec![];
     let (mut entries, mut main_result) = (vec![], false);
@@ -359,7 +372,6 @@ fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Na
         }
         entries.push(e);
         // Lo demostrado no se vuelve a comprobar al ejecutar.
-        let mut known = prove::Known::default();
         for fid in prove::promises(&mut f.prog, f.first_user_fn) {
             let id = f.prog.cx.inst(fid, vec![]);
             if prove::verify(&mut f.prog, &mut known, id).keeps() {
@@ -372,10 +384,14 @@ fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Na
     let mut cg = cg::Cg::new(f.prog, src.names.clone());
     cg.proved = proved;
     cg.lean = o.lean;
+    cg.known = known;
     let ir = cg.program(&entries, main_result).unwrap_or_else(|e| {
         report(&src, &e);
         exit(1)
     });
+    if cg.loose {
+        return None;
+    }
     let t2 = Instant::now();
     let rt = runtime(o.fast, o.debug, ir.contains("@rt_par("));
     let ll = if o.ir { out.with_extension("ll") } else { cache_dir().join(format!("{}.ll", std::process::id())) };
@@ -406,7 +422,16 @@ fn build(mut f: Front, out: &Path, what: What, o: &Opts, t0: Instant) -> Vec<(Na
         let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
         eprintln!("{} {:.1} ms · {} {:.1} ms · LLVM {:.0} ms", tr("comprobar", "check"), ms(t0, t1), tr("generar", "generate"), ms(t1, t2), ms(t2, Instant::now()));
     }
-    names
+    Some(names)
+}
+/// Lo que se ha descubierto que cumple siempre cada struct.
+fn show_guesses(p: &mut own::Program, known: &mut prove::Known, found: &[discover::Guess]) {
+    for (n, laws) in found {
+        let v: Vec<&str> = prove::needed(p, known, n).into_iter().filter_map(|i| laws.get(i)).map(|l| l.as_str()).collect();
+        if !v.is_empty() {
+            println!("  {}  {n}: {}", tr("siempre cumple", "always holds  "), v.join(" · "));
+        }
+    }
 }
 
 /// Demuestra lo que puede y busca fallos en el resto. True si algo es falso.
@@ -429,11 +454,28 @@ fn spread<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
 }
 /// Dice de cada función si algo puede pararla (un desbordamiento, un índice malo, un `panic`…) o
 /// enseña con qué valores se para. Devuelve si alguna afirmación ha resultado falsa.
-fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
+fn nothing_stops(mut f: Front, path: &Path, x: &Path, o: &Opts, t0: Instant) -> bool {
     use probe::Found::*;
     // Para probar el propio demostrador: busca fallos también en lo que dice que no se para.
     let doubt = std::env::var("FRAGUA_DUDA").ok();
+    // Primero, para cualquier valor. Si con eso no basta, para los que puede crear este programa.
     let mut known = prove::Known::default();
+    let mut always = std::collections::HashMap::new();
+    let all = prove::everything(&f.prog, f.first_user_fn);
+    for fid in &all {
+        let id = f.prog.cx.inst(*fid, vec![]);
+        let v = prove::verify(&mut f.prog, &mut known, id);
+        if v.never_stops() {
+            always.insert(f.prog.cx.fns[*fid].pos, v);
+        }
+    }
+    let mut laws = vec![];
+    if always.len() < all.len() && !o.stdin {
+        if let Some(d) = discover::discover(&f, path, &front::disk) {
+            (f, known, laws) = d;
+            show_guesses(&mut f.prog, &mut known, &laws);
+        }
+    }
     let (mut items, mut drivers, mut once) = (vec![], vec![], vec![]);
     let mut kept = std::collections::HashSet::new();
     for fid in prove::everything(&f.prog, f.first_user_fn) {
@@ -443,7 +485,9 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
             continue;
         }
         let id = f.prog.cx.inst(fid, vec![]);
-        let v = prove::verify(&mut f.prog, &mut known, id);
+        let whole = always.get(&d.pos).cloned();
+        let here = whole.is_none();
+        let v = whole.unwrap_or_else(|| prove::verify(&mut f.prog, &mut known, id));
         let mut slot = None;
         // Al buscar mentiras, lo prometido se comprueba aunque esté demostrado.
         if v.keeps() && doubt.is_none() {
@@ -466,7 +510,7 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
             }
         }
         // Lo que un struct cumple siempre se enseña con su nombre: «Hora.requires».
-        items.push((if d.name == parser::LAW { f.prog.cx.fn_name(id) } else { d.name.to_string() }, v, slot));
+        items.push((if d.name == parser::LAW { f.prog.cx.fn_name(id) } else { d.name.to_string() }, v, slot, here));
     }
     let std_open = std::env::var_os("FRAGUA_BIBLIOTECA").map(|_| {
         // Para quien trabaja en Fragua: qué falta por demostrar en la biblioteca que se usa.
@@ -483,12 +527,12 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
         vec![]
     } else {
         let n = drivers.len();
-        build(f, x, What::Probes(drivers, kept), o, t0);
+        build(f, known, x, What::Probes(drivers, kept), o, t0);
         spread(n, |i| if once[i] { probe::run_whole(x, i) } else { probe::search(x, i, false) })
     };
     let (mut free, mut broken, mut asked, mut proved, mut shown, mut lies) = (0, 0, 0, 0, 0, 0);
     let n = items.len();
-    for (name, v, slot) in items {
+    for (name, v, slot, here) in items {
         let mut r = slot.and_then(|i| found[i].as_ref());
         // Quedarse sin pila no cuenta, ni a favor ni en contra; pero viene bien saberlo.
         let mut deep = None;
@@ -513,6 +557,9 @@ fn nothing_stops(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
                 how += tr("  (ejecutada entera: siempre hace lo mismo)", "  (run in full: it always does the same)");
             } else {
                 how = trusting(&v);
+                if here && !laws.is_empty() {
+                    how += tr("  (con lo que crea este programa)", "  (with what this program creates)");
+                }
             }
             println!("  {}  {}{how}", tr("nada la para  ", "cannot stop "), name);
             continue;
@@ -572,7 +619,6 @@ fn trusting(v: &prove::Verdict) -> String {
 }
 fn prove_all(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
     use probe::Found::*;
-    check_all(&mut f);
     let fids = prove::subjects(&mut f.prog, f.first_user_fn);
     if fids.is_empty() {
         fail(tr("no hay nada que demostrar: escribe «ensures» en una función o pon parámetros a un test", "nothing to prove: write `ensures` on a function or give parameters to a test").into());
@@ -604,7 +650,7 @@ fn prove_all(mut f: Front, x: &Path, o: &Opts, t0: Instant) -> bool {
         vec![]
     } else {
         let n = drivers.len();
-        build(f, x, What::Probes(drivers, proved), o, t0);
+        build(f, known, x, What::Probes(drivers, proved), o, t0);
         spread(n, |i| probe::search(x, i, broken[i]))
     };
     if o.json {
@@ -731,12 +777,12 @@ fn real_main() {
             o.app = true;
             let p = need(file);
             let x = out.unwrap_or_else(|| PathBuf::from(format!("{}{ext}", p.file_stem().unwrap().to_string_lossy())));
-            build(load(&p, false), &x, What::Main, &o, t0);
+            compile(&p, &x, &o, t0);
         }
         "run" => {
             let p = need(file);
             let x = cache_dir().join(format!("run-{}{ext}", unique()));
-            build(load(&p, false), &x, What::Main, &o, t0);
+            compile(&p, &x, &o, t0);
             let s = Command::new(&x).args(rest).status();
             erase(&x);
             exit(s.ok().and_then(|s| s.code()).unwrap_or(1));
@@ -744,7 +790,9 @@ fn real_main() {
         "test" => {
             let p = need(file);
             let x = cache_dir().join(format!("test-{}{ext}", unique()));
-            let names = build(load(&p, false), &x, What::Tests, &o, t0);
+            let mut f = load(&p, false);
+            check_all(&mut f);
+            let names = build(f, prove::Known::default(), &x, What::Tests, &o, t0).unwrap();
             let mut bad = 0;
             for (i, (n, law)) in names.iter().enumerate() {
                 if *law {
@@ -775,11 +823,12 @@ fn real_main() {
             exit((bad > 0) as i32);
         }
         "prove" => {
-            let mut f = load(&need(file), o.stdin);
+            let p = need(file);
+            let mut f = load(&p, o.stdin);
+            check_all(&mut f);
             let x = cache_dir().join(format!("prove-{}{ext}", unique()));
             if o.all {
-                check_all(&mut f);
-                let lies = nothing_stops(f, &x, &o, t0);
+                let lies = nothing_stops(f, &p, &x, &o, t0);
                 erase(&x);
                 exit(lies as i32)
             }

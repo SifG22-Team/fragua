@@ -7,6 +7,8 @@ extern fn rt_draw(lo: int, hi: int) -> int
 extern fn rt_more() -> int
 extern fn rt_void()
 extern fn rt_voided() -> int
+extern fn rt_mark() -> int
+extern fn rt_back(at: int) -> int
 
 fn __any_int(lo: int, hi: int) -> int { rt_draw(lo, hi) }
 fn __any_u64() -> u64 { rt_draw(-9223372036854775807 - 1, 9223372036854775807) as% u64 }
@@ -35,9 +37,11 @@ fn __any_list<T>(f: fn() -> T) -> List<T> {
 fn __any_option<T>(f: fn() -> T) -> Option<T> { if rt_draw(0, 3) == 0 { None } else { Some(f()) } }
 // Un struct que cumpla lo que pide su `requires`; si no sale ninguno, el caso no cuenta.
 fn __any_lawful<T>(f: fn() -> T, ok: fn(T) -> bool) -> T {
+    let at = rt_mark()
     var x = f()
     for _ in 0..300 {
         if rt_voided() == 1 || ok(x) { return x }
+        if rt_back(at) == 1 { break }
         x = f()
     }
     rt_void()
